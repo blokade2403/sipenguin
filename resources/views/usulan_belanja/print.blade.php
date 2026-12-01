@@ -166,9 +166,11 @@
                 <tr>
                     @foreach($signatureRow as $signature)
                         <td class="sign-title">
-                            <strong>{{ $signature['jabatan'] }}</strong><br>
-                            <span class="small">{{ $signature['status'] === 'approved' ? 'Disetujui' : ($signature['status'] === 'pending' ? 'Menunggu Validasi' : ucfirst($signature['status'])) }}</span>
-                            @if($signature['tanggal'])<br><span class="small">{{ $signature['tanggal']->format('d-m-Y H:i') }}</span>@endif
+                            @if(filled($signature['jabatan']))
+                                <strong>{{ $signature['jabatan'] }}</strong><br>
+                                <span class="small">{{ $signature['status'] === 'approved' ? 'Disetujui' : ($signature['status'] === 'pending' ? 'Menunggu Validasi' : ($signature['status'] === 'submitted' ? 'Diajukan untuk Validasi' : ($signature['status'] === 'signature' ? 'Menunggu Tanda Tangan' : ucfirst($signature['status'])))) }}</span>
+                                @if($signature['tanggal'])<br><span class="small">{{ $signature['tanggal']->format('d-m-Y H:i') }}</span>@endif
+                            @endif
                         </td>
                     @endforeach
                     @for($empty = $signatureRow->count(); $empty < 3; $empty++)<td></td>@endfor
@@ -176,10 +178,10 @@
                 <tr>
                     @foreach($signatureRow as $signature)
                         <td class="sign-space">
-                            @if($signature['qr_code'])
+                            @if(filled($signature['qr_code']))
                                 <div class="approval-qr">
                                     <img src="{{ $signature['qr_code'] }}" alt="QR validasi {{ $signature['nama'] }}">
-                                    {{ $usulan->no_usulan_belanja }}<br>divalidasi oleh {{ $signature['nama'] }}
+                                    {{ $usulan->no_usulan_belanja }}<br>{{ $signature['qr_caption'] ?? 'divalidasi oleh' }} {{ $signature['nama'] }}
                                 </div>
                             @endif
                         </td>
@@ -188,7 +190,7 @@
                 </tr>
                 <tr>
                     @foreach($signatureRow as $signature)
-                        <td class="sign-name">{{ $signature['nama'] }}</td>
+                        <td class="sign-name">{{ $signature['nama'] ?? '' }}</td>
                     @endforeach
                     @for($empty = $signatureRow->count(); $empty < 3; $empty++)<td></td>@endfor
                 </tr>

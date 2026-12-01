@@ -763,7 +763,7 @@
                         Swal.showValidationMessage('Lampiran bukti/alasan wajib dipilih.');
                         return false;
                     }
-                    if (file.size > 5 * 1024 * 1024) {
+                    if (file && file.size > 5 * 1024 * 1024) {
                         Swal.showValidationMessage('Ukuran lampiran maksimal 5 MB.');
                         return false;
                     }

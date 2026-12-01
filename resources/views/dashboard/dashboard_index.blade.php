@@ -246,7 +246,7 @@
                     <div class="card-header border-0 pt-6">
                         <div class="card-title d-flex flex-column">
                             <h3 class="fw-bold text-gray-900 mb-1">Daftar Inputan Unit</h3>
-                            <span class="text-muted fs-7">Perbandingan total usulan dengan hasil validasi terakhir</span>
+                            <span class="text-muted fs-7">Nilai usulan belanja dan RKBU per unit; RKBU tervalidasi hanya dihitung setelah validator terakhir menyetujui.</span>
                         </div>
                     </div>
                     <div class="card-body pt-2">
@@ -256,12 +256,12 @@
                         </div>
                         <div class="table-responsive">
                             <table class="table table-row-dashed table-row-gray-300 align-middle gs-0 gy-4">
-                                <thead><tr class="fw-bold text-muted"><th>No.</th><th>Nama Unit</th><th class="text-end">Total Usulan</th><th class="text-end">Perlu Validasi</th><th class="text-end">Validasi Terakhir</th><th class="text-end">Ditolak</th></tr></thead>
+                                <thead><tr class="fw-bold text-muted"><th>No.</th><th>Nama Unit</th><th class="text-end">Total Usulan Belanja</th><th class="text-end">Perlu Validasi Usulan</th><th class="text-end">Usulan Disetujui</th><th class="text-end">Usulan Ditolak</th><th class="text-end">Total RKBU Diajukan</th><th class="text-end">RKBU Tervalidasi Akhir</th><th class="text-end">RKBU Ditolak</th></tr></thead>
                                 <tbody>
                                     @forelse ($unitInputan as $index => $unit)
-                                        <tr data-unit-row><td>{{ $index + 1 }}</td><td class="fw-semibold text-gray-800">{{ $unit->nama_unit }}</td><td class="text-end">{{ $rupiah($unit->total_usulan) }}</td><td class="text-end">{{ $rupiah($unit->perlu_validasi) }}</td><td class="text-end text-success fw-semibold">{{ $rupiah($unit->tervalidasi_akhir) }}</td><td class="text-end text-danger">{{ $rupiah($unit->ditolak) }}</td></tr>
+                                        <tr data-unit-row><td>{{ $index + 1 }}</td><td class="fw-semibold text-gray-800">{{ $unit->nama_unit }}</td><td class="text-end">{{ $rupiah($unit->total_usulan) }}</td><td class="text-end">{{ $rupiah($unit->perlu_validasi) }}</td><td class="text-end text-success fw-semibold">{{ $rupiah($unit->tervalidasi_akhir) }}</td><td class="text-end text-danger">{{ $rupiah($unit->ditolak) }}</td><td class="text-end">{{ $rupiah($unit->rkbu_diajukan) }}</td><td class="text-end text-success fw-semibold">{{ $rupiah($unit->rkbu_tervalidasi_akhir) }}</td><td class="text-end text-danger">{{ $rupiah($unit->rkbu_ditolak) }}</td></tr>
                                     @empty
-                                        <tr><td colspan="6" class="text-center text-muted py-8">Belum ada inputan unit pada tahun anggaran ini.</td></tr>
+                                        <tr><td colspan="9" class="text-center text-muted py-8">Belum ada inputan unit pada tahun anggaran ini.</td></tr>
                                     @endforelse
                                 </tbody>
                             </table>

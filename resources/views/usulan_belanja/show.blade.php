@@ -199,7 +199,7 @@
                                                form="usulan-items-update-form"
                                                required>
                                     @else
-                                        {{ $item->volume }}
+                                        <span class="ub-volume-value">{{ number_format((float) $item->volume, 0, ',', '.') }}</span>
                                     @endif
                                 </td>
                                 <td>
@@ -234,7 +234,7 @@
                                     @endif
                                 </td>
                                 <td>
-                                    <span class="usulan-item-sisa-volume">{{ number_format((float) $item->sisa_vol_rkbu, 3, ',', '.') }}</span>
+                                    <span class="usulan-item-sisa-volume ub-volume-value">{{ number_format((float) $item->sisa_vol_rkbu, 0, ',', '.') }}</span>
                                 </td>
                                 <td>
                                     Rp <span class="usulan-item-sisa-anggaran">{{ number_format((float) $item->sisa_anggaran_rkbu, 2, ',', '.') }}</span>
@@ -383,19 +383,29 @@
     .ub-overview-item span i { color:#3699ff; font-size:1rem; }
     .ub-overview-item strong { display:block; color:#30394b; font-size:.9rem; font-weight:650; overflow-wrap:anywhere; }
     .ub-item-section > .d-flex:first-child { padding:15px 17px; border:1px solid #e8edf5; border-radius:12px 12px 0 0; background:#f5f8ff; }
-    .ub-data-table { min-width:900px; }
-    .ub-data-table thead th { color:#7e8299; background:#f5f8fa; font-size:11px; text-transform:uppercase; white-space:nowrap; }
+    .ub-data-table { min-width:1250px; border-collapse:separate; border-spacing:0; }
+    .ub-data-table thead th { position:sticky; top:0; z-index:2; padding:.9rem .75rem; color:#68758a; background:#f3f6fb; font-size:10px; font-weight:750; letter-spacing:.045em; text-transform:uppercase; white-space:nowrap; border-bottom:1px solid #e5eaf2; }
+    .ub-data-table tbody td { padding:.95rem .75rem; color:#344054; font-size:.84rem; vertical-align:middle; border-bottom:1px solid #edf1f6; }
+    .ub-data-table tbody tr:hover { background:#f8fbff; }
+    .ub-data-table tbody tr:last-child td { border-bottom:0; }
+    .ub-data-table td:nth-child(1), .ub-data-table th:nth-child(1) { text-align:center; color:#7e8a9c; width:48px; }
+    .ub-data-table td:nth-child(4), .ub-data-table td:nth-child(5), .ub-data-table td:nth-child(6), .ub-data-table td:nth-child(7), .ub-data-table td:nth-child(8), .ub-data-table td:nth-child(9) { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+    .ub-data-table td:nth-child(2) { min-width:145px; color:#1f2937; font-weight:650; }
+    .ub-data-table td:nth-child(2) .text-muted { margin-top:.25rem; font-weight:500; }
+    .ub-data-table td:nth-child(3) { min-width:170px; }
+    .ub-data-table td:nth-child(10), .ub-data-table td:nth-child(12) { min-width:155px; }
+    .ub-volume-value { display:inline-block; min-width:4.5rem; text-align:right; font-weight:700; color:#245b91; font-variant-numeric:tabular-nums; }
     .ub-detail-shell .card { border:1px solid #edf0f5; border-radius:14px; box-shadow:0 4px 16px rgba(31,45,61,.035); }
     .ub-detail-shell .card-header { border-bottom:1px solid #edf0f5; background:#fbfcfe; }
     .ub-detail-shell .table { --bs-table-bg:transparent; }
-    .ub-detail-shell .table-responsive { border-radius:10px; }
+    .ub-detail-shell .table-responsive { overflow:auto; border:1px solid #e9eef5; border-radius:12px; }
     .ub-detail-shell .form-control, .ub-detail-shell .form-select { border-radius:8px; }
     .ub-history-card, .ub-decision-card { overflow:hidden; border:1px solid #edf0f5; border-radius:14px; box-shadow:0 4px 16px rgba(31,45,61,.035); }
     .ub-history-card .card-header, .ub-decision-card .card-header { border-bottom:1px solid #edf0f5; background:#f8faff; }
     .ub-history-card .card-title, .ub-decision-card .card-title { display:flex; align-items:center; gap:.75rem; }
     .ub-section-mark { display:inline-grid; place-items:center; width:36px; height:36px; border-radius:11px; background:#eaf3ff; }
     .ub-section-mark-success { background:#e8fff3; }
-    @media(max-width:767.98px) { .ub-page-header { align-items:flex-start; flex-direction:column; padding:1rem; } .ub-page-header .card-toolbar { display:flex; flex-wrap:wrap; gap:8px; width:100%; } .ub-overview-top { align-items:flex-start; flex-direction:column; padding:1rem; } .ub-total-highlight { align-items:flex-start; } .ub-overview-grid { grid-template-columns:repeat(2,minmax(0,1fr)); padding:0 .75rem .75rem; } }
+    @media(max-width:767.98px) { .ub-page-header { align-items:flex-start; flex-direction:column; padding:1rem; } .ub-page-header .card-toolbar { display:flex; flex-wrap:wrap; gap:8px; width:100%; } .ub-overview-top { align-items:flex-start; flex-direction:column; padding:1rem; } .ub-total-highlight { align-items:flex-start; } .ub-overview-grid { grid-template-columns:repeat(2,minmax(0,1fr)); padding:0 .75rem .75rem; } .ub-data-table { min-width:1180px; } }
     @media(max-width:420px) { .ub-overview-grid { grid-template-columns:1fr; } .ub-number { font-size:1.15rem; } }
 </style>
 
@@ -727,6 +737,10 @@
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2
             });
+            const volumeFormat = new Intl.NumberFormat('id-ID', {
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 3
+            });
 
             function updateUsulanTotals() {
                 let totalUsulan = 0;
@@ -765,7 +779,7 @@
                     row.querySelector('.usulan-item-sisa-anggaran').textContent =
                         numberFormat.format(remainingBudget);
                     row.querySelector('.usulan-item-sisa-volume').textContent =
-                        numberFormat.format(remainingVolume);
+                        volumeFormat.format(remainingVolume);
                     row.classList.toggle('table-danger', insufficient);
                     if (warning) {
                         warning.classList.toggle('d-none', !insufficient);

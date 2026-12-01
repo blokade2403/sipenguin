@@ -135,7 +135,7 @@ class PaguAnggaranService
         $accountCodes = RekeningBelanja::query()->pluck('kode_rekening_belanja', 'id_kode_rekening_belanja');
         $rkbUs = Rkbu::query()
             ->where('tahun_anggaran_id', $tahunId)
-            ->whereNotIn('status', ['rejected'])
+            ->whereIn('status', ['proses', 'approved', 'revision'])
             ->when($excludeRkbuId, fn ($query) => $query->where('id', '<>', $excludeRkbuId))
             ->with(['subKategoriRkbu.sub_kategori_rekening', 'subKegiatan.sumber_danas', 'sumberDana', 'rekeningBelanja.aktivitas.sub_kegiatan.sumber_danas', 'jenisBelanja']);
 
@@ -171,6 +171,43 @@ class PaguAnggaranService
         }
 
         return $total;
+    }
+
+    public function assertSubcategoryPaguAvailableForSubmission(Rkbu $rkbu): void
+    {
+        if ($this->phaseOrder($rkbu->tahun_anggaran_id) !== 1) {
+            return;
+        }
+
+        $rkbu->loadMissing(['subKategoriRkbu', 'sumberDana', 'subKegiatan.sumber_danas', 'rekeningBelanja.aktivitas.sub_kegiatan.sumber_danas']);
+        $source = $this->fundingSourceForSubcategoryPagu($rkbu);
+        $paguQuery = DB::table('pagu_subkategori_rkbus')
+            ->where('tahun_anggaran_id', $rkbu->tahun_anggaran_id)
+            ->where('sub_kategori_rkbu_id', $rkbu->sub_kategori_rkbu_id)
+            ->where('jenis_sumber_dana', $source);
+        $pagu = $paguQuery->lockForUpdate()->value('jumlah_pagu');
+
+        if ($pagu === null) {
+            throw new \RuntimeException('Pagu subkategori RKBU untuk sumber dana ' . $source . ' belum ditetapkan. RKBU belum dapat diajukan pada fase perencanaan.');
+        }
+
+        $reserved = Rkbu::query()
+            ->where('tahun_anggaran_id', $rkbu->tahun_anggaran_id)
+            ->where('sub_kategori_rkbu_id', $rkbu->sub_kategori_rkbu_id)
+            ->whereIn('status', ['proses', 'approved', 'revision'])
+            ->where('id', '<>', $rkbu->id)
+            ->with(['sumberDana', 'subKegiatan.sumber_danas', 'rekeningBelanja.aktivitas.sub_kegiatan.sumber_danas'])
+            ->get()
+            ->filter(fn (Rkbu $item) => $this->rkbuMatchesFundingSource($item, $source))
+            ->sum(fn (Rkbu $item) => $this->detailTotal($item));
+        $currentTotal = $this->detailTotal($rkbu);
+        $required = $reserved + $currentTotal;
+
+        if ($required > (float) $pagu) {
+            $remaining = max(0, (float) $pagu - $reserved);
+            $shortfall = max(0, $currentTotal - $remaining);
+            throw new \RuntimeException('Pengajuan ditolak: sisa pagu subkategori untuk pengajuan Rp ' . number_format($remaining, 0, ',', '.') . ', sedangkan total RKBU ini Rp ' . number_format($currentTotal, 0, ',', '.') . '. Kekurangan pagu Rp ' . number_format($shortfall, 0, ',', '.') . '.');
+        }
     }
 
     public function accountSummary(?string $tahunId, string $module = 'all'): array
@@ -403,23 +440,7 @@ class PaguAnggaranService
         $rkbu->loadMissing(['subKategoriRkbu', 'sumberDana', 'subKegiatan.sumber_danas', 'rekeningBelanja.aktivitas.sub_kegiatan.sumber_danas']);
         $total = $newTotal ?? $this->detailTotal($rkbu);
         $subcategoryId = $rkbu->sub_kategori_rkbu_id;
-        if ($this->rkbuMatchesFundingSource($rkbu, 'BLUD')) {
-            $source = 'BLUD';
-        } elseif ($this->rkbuMatchesFundingSource($rkbu, 'Non BLUD')) {
-            $source = 'Non BLUD';
-        } else {
-            // Some legacy RKBU rows have no resolvable funding source. When only
-            // one source has a subcategory allocation, use that configured source
-            // so the validation compares the RKBU against the visible balance.
-            $configuredSources = $subcategoryId ? DB::table('pagu_subkategori_rkbus')
-                ->where('tahun_anggaran_id', $rkbu->tahun_anggaran_id)
-                ->where('sub_kategori_rkbu_id', $subcategoryId)
-                ->pluck('jenis_sumber_dana')->unique()->values() : collect();
-            if ($configuredSources->count() > 1) {
-                throw ValidationException::withMessages(['pagu' => 'Sumber dana RKBU belum dapat ditentukan. Lengkapi sumber dana RKBU agar pagu subkategori yang sesuai dapat diperiksa.']);
-            }
-            $source = $configuredSources->first() ?? 'Non BLUD';
-        }
+        $source = $this->fundingSourceForSubcategoryPagu($rkbu);
 
         // Subcategory allocations constrain planning only. During later phases,
         // RKBU may shift between subcategories as long as the parent account
@@ -431,7 +452,8 @@ class PaguAnggaranService
                 ->where('jenis_sumber_dana', $source)
                 ->value('jumlah_pagu') : null;
             $subcategoryTotal = Rkbu::query()->where('tahun_anggaran_id', $rkbu->tahun_anggaran_id)
-                ->where('sub_kategori_rkbu_id', $subcategoryId)->whereNotIn('status', ['rejected'])
+                ->where('sub_kategori_rkbu_id', $subcategoryId)
+                ->where('status', 'approved')
                 ->where('id', '<>', $rkbu->id)->with(['sumberDana', 'subKegiatan.sumber_danas', 'rekeningBelanja.aktivitas.sub_kegiatan.sumber_danas'])
                 ->get()->filter(fn (Rkbu $item) => $this->rkbuMatchesFundingSource($item, $source))
                 ->sum(fn (Rkbu $item) => $this->detailTotal($item));
@@ -460,7 +482,7 @@ class PaguAnggaranService
             ]);
         }
 
-        $total = $this->totalRkbuForAccount($rkbu->tahun_anggaran_id, $accountId, $rkbu->id, $source)
+        $total = $this->approvedRkbuForAccount($rkbu->tahun_anggaran_id, $accountId, $source)
             + $total;
 
         if ($total > (float) $pagu->jumlah_pagu) {
@@ -469,6 +491,30 @@ class PaguAnggaranService
                     . ', melebihi pagu Rp ' . number_format((float) $pagu->jumlah_pagu, 0, ',', '.') . '.',
             ]);
         }
+    }
+
+    private function fundingSourceForSubcategoryPagu(Rkbu $rkbu): string
+    {
+        if ($this->rkbuMatchesFundingSource($rkbu, 'BLUD')) {
+            return 'BLUD';
+        }
+        if ($this->rkbuMatchesFundingSource($rkbu, 'Non BLUD')) {
+            return 'Non BLUD';
+        }
+
+        // Resolve legacy RKBU rows only when there is a single unambiguous allocation.
+        $configuredSources = $rkbu->sub_kategori_rkbu_id
+            ? DB::table('pagu_subkategori_rkbus')
+                ->where('tahun_anggaran_id', $rkbu->tahun_anggaran_id)
+                ->where('sub_kategori_rkbu_id', $rkbu->sub_kategori_rkbu_id)
+                ->pluck('jenis_sumber_dana')->unique()->values()
+            : collect();
+
+        if ($configuredSources->count() > 1) {
+            throw ValidationException::withMessages(['pagu' => 'Sumber dana RKBU belum dapat ditentukan. Lengkapi sumber dana RKBU agar pagu subkategori yang sesuai dapat diperiksa.']);
+        }
+
+        return $configuredSources->first() ?? 'Non BLUD';
     }
 
     public function assertUsulanWithinPagu(UsulanBelanja $usulan): void

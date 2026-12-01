@@ -227,6 +227,55 @@ class DashboardController extends Controller
             ->orderBy('unit.nama_unit')
             ->get();
 
+        $rkbuTotalsByUnit = [];
+        foreach (self::RKBU_DETAIL_TABLES as $table) {
+            $rkbuUnitTotals = DB::table($table . ' as detail')
+                ->join('rkbus', 'rkbus.id', '=', 'detail.rkbu_id')
+                ->where('rkbus.tahun_anggaran_id', $tahunAnggaranId)
+                ->whereIn('rkbus.status', ['proses', 'revision', 'approved', 'rejected'])
+                ->groupBy('rkbus.unit_id')
+                ->selectRaw("rkbus.unit_id,
+                    SUM(COALESCE(detail.total_anggaran, 0)) as total_diajukan,
+                    SUM(CASE WHEN rkbus.status = 'approved' THEN COALESCE(detail.total_anggaran, 0) ELSE 0 END) as tervalidasi_akhir,
+                    SUM(CASE WHEN rkbus.status = 'rejected' THEN COALESCE(detail.total_anggaran, 0) ELSE 0 END) as ditolak")
+                ->get();
+
+            foreach ($rkbuUnitTotals as $totals) {
+                if (! $totals->unit_id) {
+                    continue;
+                }
+
+                $rkbuTotalsByUnit[$totals->unit_id] ??= [
+                    'diajukan' => 0.0,
+                    'tervalidasi_akhir' => 0.0,
+                    'ditolak' => 0.0,
+                ];
+                $rkbuTotalsByUnit[$totals->unit_id]['diajukan'] += (float) $totals->total_diajukan;
+                $rkbuTotalsByUnit[$totals->unit_id]['tervalidasi_akhir'] += (float) $totals->tervalidasi_akhir;
+                $rkbuTotalsByUnit[$totals->unit_id]['ditolak'] += (float) $totals->ditolak;
+            }
+        }
+
+        $usulanByUnit = $unitInputan->keyBy('unit_id');
+        $unitIds = $usulanByUnit->keys()->merge(array_keys($rkbuTotalsByUnit))->unique()->values();
+        $unitNames = DB::table('units')->whereIn('id', $unitIds)->pluck('nama_unit', 'id');
+        $unitInputan = $unitIds->map(function ($unitId) use ($usulanByUnit, $unitNames, $rkbuTotalsByUnit) {
+            $usulan = $usulanByUnit->get($unitId);
+            $rkbu = $rkbuTotalsByUnit[$unitId] ?? [];
+
+            return (object) [
+                'unit_id' => $unitId,
+                'nama_unit' => $usulan->nama_unit ?? $unitNames->get($unitId, 'Unit tidak ditemukan'),
+                'total_usulan' => (float) ($usulan->total_usulan ?? 0),
+                'perlu_validasi' => (float) ($usulan->perlu_validasi ?? 0),
+                'tervalidasi_akhir' => (float) ($usulan->tervalidasi_akhir ?? 0),
+                'ditolak' => (float) ($usulan->ditolak ?? 0),
+                'rkbu_diajukan' => (float) ($rkbu['diajukan'] ?? 0),
+                'rkbu_tervalidasi_akhir' => (float) ($rkbu['tervalidasi_akhir'] ?? 0),
+                'rkbu_ditolak' => (float) ($rkbu['ditolak'] ?? 0),
+            ];
+        })->sortBy('nama_unit')->values();
+
         $realisasi = (float) DB::table('master_spjs as master')
             ->join('spjs as spj', 'spj.id', '=', 'master.spj_id')
             ->join('usulan_belanjas as usulan', 'usulan.id', '=', 'spj.usulan_belanja_id')

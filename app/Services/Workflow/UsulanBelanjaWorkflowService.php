@@ -406,7 +406,7 @@ class UsulanBelanjaWorkflowService
                     $usulan->id
                 );
                 $availableVolume = $remaining['volume'];
-                $initialVolume = min((float) $detail->volume, $availableVolume);
+                $initialVolume = min(1, $availableVolume);
 
                 if ($initialVolume <= 0) {
                     throw ValidationException::withMessages([

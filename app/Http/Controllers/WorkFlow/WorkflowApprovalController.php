@@ -877,7 +877,9 @@ class WorkflowApprovalController extends Controller
             }
 
             $rkbu->refresh();
-            $paguService->assertRkbuWithinPagu($rkbu);
+            if ($phaseOrder >= 2) {
+                $paguService->assertRkbuWithinPagu($rkbu);
+            }
             $afterAuditHeader = [
                 'sumber_dana_id' => $rkbu->sumber_dana_id,
                 'sub_kegiatan_id' => $rkbu->sub_kegiatan_id,
@@ -1251,7 +1253,6 @@ class WorkflowApprovalController extends Controller
                 if ($paguService->phaseOrder($approvalRkbu->tahun_anggaran_id) >= 2) {
                     abort_unless($paguService->isAdministrator(), 403, 'Approval RKBU pada fase perubahan hanya dapat dilakukan Administrator.');
                 }
-                $paguService->assertRkbuWithinPagu($approvalRkbu);
             }
 
             $currentPosition = $approval->position
@@ -1304,6 +1305,10 @@ class WorkflowApprovalController extends Controller
                 } else {
                     $nextAssignment = $nextAssignments->first();
                 }
+            }
+
+            if (! $nextStep && $approvalRkbu) {
+                app(PaguAnggaranService::class)->assertRkbuWithinPagu($approvalRkbu);
             }
 
             /**

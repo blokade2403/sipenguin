@@ -122,10 +122,7 @@ class RkbuPersediaanDataTable extends DataTable
                                         Nomor RKBU :
                                         ' . e($row->rkbu?->nomor_rkbu) . '
                                     </span>
-                                    <span class="badge badge-light-secondary">
-                                        Subkategori :
-                                        ' . e($subcategoryLabel) . '
-                                    </span>
+                                   
                                     ' . ($row->rating ? '<span class="badge badge-light-success">Prioritas ' . e($row->rating) . '</span>' : '') . '
                                 </div>
                             </Span>
@@ -150,6 +147,9 @@ class RkbuPersediaanDataTable extends DataTable
                                 <div class="mb-1">
                                     <!--begin::Text-->
                                     <div class="text-gray-800 mb-2">Spesifikasi : ' . e($row->spesifikasi) . '</div>
+                                    <div class="text-gray-800 mb-2">Subkategori :
+                                        ' . e($subcategoryLabel) . '</div>
+                                    
                                     <!--end::Text-->
                                     <!--begin::Toolbar-->
                                     ' . ($kapAttachments !== '' ? '<div class="d-flex align-items-center mb-5">' : '<div class="d-none">') . '
@@ -250,12 +250,14 @@ class RkbuPersediaanDataTable extends DataTable
                 $deleteButton = '';
 
                 // Submit / Resubmit
-                if ($status == 'draft') {
+                if (
+                    $status === 'draft' && auth()->user()->status_edit === 'aktif'
+                    && (string) optional($row->rkbu)->created_by === (string) auth()->id()
+                ) {
 
                     $submitButton = '
         <button type="button"
-            class="btn btn-icon btn-bg-light btn-active-color-success btn-sm me-1 btn-submit disabled"
-            disabled aria-disabled="true"
+            class="btn btn-icon btn-bg-light btn-active-color-success btn-sm me-1 btn-submit"
             data-id="' . $row->id . '"
             data-url="' . route('rkbu.persediaan.submit', $row->id) . '"
             title="Ajukan RKBU">

@@ -241,12 +241,12 @@ class RkbuModalAlkesDataTable extends DataTable
                 $deleteButton = '';
 
                 // Submit / Resubmit
-                if ($status == 'draft') {
+                if ($status === 'draft' && auth()->user()->status_edit === 'aktif'
+                    && (string) optional($row->rkbu)->created_by === (string) auth()->id()) {
 
                     $submitButton = '
         <button type="button"
-            class="btn btn-icon btn-bg-light btn-active-color-success btn-sm me-1 btn-submit disabled"
-            disabled aria-disabled="true"
+            class="btn btn-icon btn-bg-light btn-active-color-success btn-sm me-1 btn-submit"
             data-id="' . $row->id . '"
             data-url="' . route('rkbu.modal_alkes.submit', $row->id) . '"
             title="Ajukan RKBU">

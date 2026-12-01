@@ -301,12 +301,44 @@ class UsulanBelanjaController extends Controller
             return [
                 'jabatan' => $titles->implode(' / ') ?: 'Validator',
                 'nama' => $lastApproval->validatorUser?->nama ?? 'Belum ditentukan',
+                'user_id' => $lastApproval->validator_user_id,
                 'nip' => $lastApproval->validatorUser?->nip,
                 'status' => $status,
                 'tanggal' => $approvalDate,
                 'catatan' => $userApprovals->pluck('catatan')->filter(fn($note) => filled($note))->unique()->implode(' / '),
             ];
         });
+        // A user may fill multiple workflow roles. Keep each workflow approval
+        // unchanged, while showing one signature block with the combined roles.
+        $signatures = $signatures
+            ->values()
+            ->groupBy(fn (array $signature, int $index) => $signature['user_id']
+                ? 'user:' . $signature['user_id']
+                : 'signature:' . $index)
+            ->map(function ($userSignatures) {
+                $signature = $userSignatures->first();
+                $signature['jabatan'] = $userSignatures
+                    ->pluck('jabatan')
+                    ->filter()
+                    ->flatMap(fn ($titles) => explode(' / ', $titles))
+                    ->unique()
+                    ->implode(' / ');
+                $signature['status'] = $userSignatures->contains(fn ($item) => $item['status'] === 'approved')
+                    ? 'approved'
+                    : ($userSignatures->contains(fn ($item) => $item['status'] === 'pending')
+                        ? 'pending'
+                        : $userSignatures->last()['status']);
+                $signature['tanggal'] = $userSignatures->pluck('tanggal')->filter()->sort()->last();
+                $signature['catatan'] = $userSignatures
+                    ->pluck('catatan')
+                    ->filter()
+                    ->unique()
+                    ->implode(' / ');
+
+                return $signature;
+            })
+            ->values();
+
         $judulHeader = JudulHeader::query()->first();
 
         $logoData = function (?string $path) {
@@ -327,6 +359,7 @@ class UsulanBelanjaController extends Controller
 
         $signatures = $signatures->map(function (array $signature) use ($usulanBelanja) {
             $signature['qr_code'] = null;
+            $signature['qr_caption'] = 'divalidasi oleh';
             if ($signature['status'] === 'approved' && $signature['nama'] !== 'Belum ditentukan') {
                 $qrPayload = 'Nomor usulan belanja ' . $usulanBelanja->no_usulan_belanja
                     . ' sudah divalidasi oleh ' . $signature['nama'] . '.';
@@ -337,6 +370,50 @@ class UsulanBelanjaController extends Controller
 
             return $signature;
         });
+
+        $namaPengusul = $usulanBelanja->nama_pengusul ?: ($usulanBelanja->pengusul?->nama ?? 'Pengusul');
+        $pengusulQrPayload = 'Nomor usulan belanja ' . $usulanBelanja->no_usulan_belanja
+            . ' telah diajukan untuk validasi oleh ' . $namaPengusul . '.';
+        $pengusulSignature = [
+            'jabatan' => 'Pengusul',
+            'nama' => $namaPengusul,
+            'nip' => $usulanBelanja->pengusul?->nip,
+            'status' => 'submitted',
+            'tanggal' => null,
+            'catatan' => '',
+            'qr_code' => $usulanBelanja->workflow_instance_id
+                ? 'data:image/png;base64,' . base64_encode(
+                    (new PngWriter())->write(new QrCode($pengusulQrPayload))->getString()
+                )
+                : null,
+            'qr_caption' => 'diajukan untuk validasi oleh',
+        ];
+        $ppkSignatures = $signatures->filter(fn (array $signature) => str_contains(
+            mb_strtolower($signature['jabatan']),
+            'ppk keuangan'
+        ));
+        $orderedSignatures = $signatures
+            ->reject(fn (array $signature) => str_contains(mb_strtolower($signature['jabatan']), 'ppk keuangan'))
+            ->values()
+            ->all();
+        array_splice($orderedSignatures, min(2, count($orderedSignatures)), 0, [$pengusulSignature]);
+
+        if ($ppkSignatures->isNotEmpty()) {
+            while (count($orderedSignatures) < 5) {
+                $orderedSignatures[] = [
+                    'jabatan' => '',
+                    'nama' => '',
+                    'nip' => null,
+                    'status' => '',
+                    'tanggal' => null,
+                    'catatan' => '',
+                    'qr_code' => null,
+                    'qr_caption' => null,
+                ];
+            }
+            array_splice($orderedSignatures, 5, 0, $ppkSignatures->values()->all());
+        }
+        $signatures = collect($orderedSignatures);
 
         $viewData = [
             'usulan' => $usulanBelanja,

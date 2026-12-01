@@ -14,7 +14,7 @@
                 <div class="row g-4 align-items-end">
                     <div class="col-md-3">
                         <label for="position_id" class="form-label required">Jabatan</label>
-                        <select id="position_id" name="position_id" class="form-select" required>
+                        <select id="position_id" name="position_id" class="form-select" data-control="select2" data-placeholder="Pilih jabatan" required>
                             <option value="">Pilih jabatan</option>
                             @foreach ($positions as $position)
                                 <option value="{{ $position->id }}" @selected(old('position_id') === $position->id)>
@@ -25,7 +25,7 @@
                     </div>
                     <div class="col-md-3">
                         <label for="user_id" class="form-label required">Pejabat (user aktif)</label>
-                        <select id="user_id" name="user_id" class="form-select" required>
+                        <select id="user_id" name="user_id" class="form-select" data-control="select2" data-placeholder="Pilih pejabat" required>
                             <option value="">Pilih pejabat</option>
                             @foreach ($users as $user)
                                 <option value="{{ $user->id }}" @selected(old('user_id') === $user->id)>
@@ -174,7 +174,7 @@
                         <div class="modal-body">
                             <div class="mb-4">
                                 <label class="form-label required">Jabatan</label>
-                                <select name="position_id" class="form-select" required>
+                                <select name="position_id" class="form-select" data-control="select2" required>
                                     @foreach ($positions as $position)
                                         <option value="{{ $position->id }}"
                                             @selected($assignment->position_id === $position->id)>
@@ -185,7 +185,7 @@
                             </div>
                             <div class="mb-4">
                                 <label class="form-label required">Pejabat</label>
-                                <select name="user_id" class="form-select" required>
+                                <select name="user_id" class="form-select" data-control="select2" required>
                                     @foreach ($users as $user)
                                         <option value="{{ $user->id }}"
                                             @selected($assignment->user_id === $user->id)>
@@ -231,6 +231,23 @@
     @push('scripts')
         <script>
             $(function () {
+                $('#position_id, #user_id').select2({
+                    width: '100%'
+                });
+
+                $('.modal[id^="edit-assignment-"]').on('shown.bs.modal', function () {
+                    $(this).find('select[data-control="select2"]').each(function () {
+                        if ($(this).hasClass('select2-hidden-accessible')) {
+                            $(this).select2('destroy');
+                        }
+
+                        $(this).select2({
+                            width: '100%',
+                            dropdownParent: $(this).closest('.modal')
+                        });
+                    });
+                });
+
                 const table = $('#positionAssignmentsTable').DataTable({
                     pageLength: 10,
                     lengthChange: false,

@@ -60,7 +60,7 @@
 
     <div class="card border-0 shadow-sm">
         <div class="card-header border-0 pt-6 d-flex flex-wrap justify-content-between align-items-center gap-3">
-            <div><h2 class="fw-bold text-gray-900 mb-1">Daftar Pagu Subkategori</h2><span class="text-muted fs-7">Data dipisahkan berdasarkan sumber dana · terpakai menghitung total RKBU yang belum ditolak</span></div>
+            <div><h2 class="fw-bold text-gray-900 mb-1">Daftar Pagu Subkategori</h2><span class="text-muted fs-7">Pada fase Perencanaan, pagu dikunci saat RKBU diajukan. Draft belum mengunci pagu; hanya persetujuan validator terakhir yang masuk nilai tervalidasi.</span></div>
             <input id="filter-subkategori" type="search" class="form-control" style="max-width:320px" placeholder="Cari kode, subkategori, atau sumber dana" aria-label="Cari pagu subkategori">
         </div>
         <div class="card-body pt-2">
@@ -72,18 +72,23 @@
                 @foreach (['BLUD' => 'panel-blud', 'Non BLUD' => 'panel-non-blud'] as $source => $panelId)
                     <div class="tab-pane fade {{ $source === 'BLUD' ? 'show active' : '' }}" id="{{ $panelId }}" role="tabpanel" aria-labelledby="{{ $source === 'BLUD' ? 'tab-blud' : 'tab-non-blud' }}" tabindex="0">
                         <div class="table-responsive"><table class="table table-row-bordered table-row-gray-300 align-middle gy-3 js-table-subkategori">
-                            <thead><tr class="text-muted fw-bold text-uppercase fs-7"><th style="width:50px">No.</th><th>Kategori / Subkategori RKBU</th><th class="text-end">Pagu subkategori</th><th class="text-end">Terpakai RKBU</th><th class="text-end">Sisa pagu</th><th class="text-end">Aksi</th></tr></thead>
+                            <thead><tr class="text-muted fw-bold text-uppercase fs-7"><th style="width:50px">No.</th><th>Kategori / Subkategori RKBU</th><th class="text-end">Pagu subkategori</th><th class="text-end">RKBU draft</th><th class="text-end">RKBU dalam proses</th><th class="text-end">Nilai RKBU tervalidasi</th><th class="text-end">Sisa pagu pengajuan</th><th class="text-end">Sisa pagu tervalidasi</th><th class="text-end">Aksi</th></tr></thead>
                             <tbody>
                                 @foreach ($rows->where('source', $source)->values() as $index => $row)
-                                    @php($sisa = (float) ($row->pagu?->jumlah_pagu ?? 0) - (float) $row->used)
+                                    @php($sisa = (float) ($row->pagu?->jumlah_pagu ?? 0) - (float) $row->validated)
+                                    @php($sisaPengajuan = (float) ($row->pagu?->jumlah_pagu ?? 0) - (float) $row->in_progress - (float) $row->validated)
                                     <tr>
                                         <td class="text-muted">{{ $index + 1 }}</td>
                                         <td><div class="fw-semibold">{{ $row->sub->nama_sub_kategori_rkbu }}</div><div class="text-muted fs-7">{{ $row->sub->kategori?->nama_kategori_rkbu ?? 'Kategori tidak diatur' }} · {{ $row->sub->kode_sub_kategori_rkbu }}</div></td>
                                         <td class="text-end fw-semibold">{{ $row->pagu ? $rupiah($row->pagu->jumlah_pagu) : 'Belum diatur' }}</td>
-                                        <td class="text-end">{{ $rupiah($row->used) }}</td>
+                                        <td class="text-end">{{ $rupiah($row->draft) }}</td>
+                                        <td class="text-end">{{ $rupiah($row->in_progress) }}</td>
+                                        <td class="text-end">{{ $rupiah($row->validated) }}</td>
+                                        <td class="text-end {{ $row->pagu && $sisaPengajuan < 0 ? 'text-danger fw-bold' : 'text-success' }}">{{ $row->pagu ? $rupiah($sisaPengajuan) : '—' }}</td>
                                         <td class="text-end {{ $row->pagu && $sisa < 0 ? 'text-danger fw-bold' : 'text-success' }}">{{ $row->pagu ? $rupiah($sisa) : '—' }}</td>
                                         <td class="text-end text-nowrap">
                                             @if ($row->pagu)
+                                                <a href="{{ route('pagu_subkategori.history', $row->pagu) }}" class="btn btn-sm btn-light">Riwayat</a>
                                                 <a href="{{ route('pagu_subkategori.edit', $row->pagu) }}" class="btn btn-sm btn-light-primary">Ubah</a>
                                                 <form method="POST" action="{{ route('pagu_subkategori.destroy', $row->pagu) }}" class="d-inline" onsubmit="return confirm('Hapus pagu untuk subkategori dan sumber dana ini?')">@csrf @method('DELETE')<button class="btn btn-sm btn-light-danger">Hapus</button></form>
                                             @else

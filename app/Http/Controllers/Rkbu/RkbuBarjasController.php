@@ -274,11 +274,15 @@ class RkbuBarjasController extends Controller
 
     public function submit($id)
     {
+        abort_unless(auth()->user()?->status_edit === 'aktif', 403, 'Status edit pengguna tidak aktif.');
+
         return $this->workflowApprovalService->submit($id);
     }
 
     public function bulkSubmit(Request $request)
     {
+        abort_unless(auth()->user()?->status_edit === 'aktif', 403, 'Status edit pengguna tidak aktif.');
+
         $validated = $request->validate([
             'ids' => 'required|array|min:1|max:100',
             'ids.*' => 'required|string|distinct',

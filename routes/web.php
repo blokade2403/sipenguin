@@ -279,6 +279,7 @@ Route::middleware('auth')->group(function () {
             ->parameters(['pagu-subkategori' => 'paguSubkategori'])
             ->names('pagu_subkategori')
             ->except(['show']);
+        Route::get('pagu-subkategori/{paguSubkategori}/history', [PaguSubkategoriRkbuController::class, 'history'])->name('pagu_subkategori.history');
         Route::get('pagu-anggaran/{paguAnggaran}/history', [PaguAnggaranController::class, 'history'])->name('pagu_anggaran.history');
         Route::resource('pagu-anggaran', PaguAnggaranController::class)
             ->parameters(['pagu-anggaran' => 'paguAnggaran'])

@@ -29,6 +29,25 @@ class ApprovalRkbuController extends Controller
                 if ($paguService->phaseOrder($rkbu->tahun_anggaran_id) >= 2) {
                     abort_unless($paguService->isAdministrator(), 403, 'Approval RKBU pada fase perubahan hanya dapat dilakukan Administrator.');
                 }
+            }
+
+            $currentStep = WorkflowStep::find(
+                $approval->workflow_step_id
+            );
+
+            $nextStep = WorkflowStep::where(
+                'workflow_id',
+                $currentStep->workflow_id
+            )
+                ->where(
+                    'step_order',
+                    '>',
+                    $currentStep->step_order
+                )
+                ->orderBy('step_order')
+                ->first();
+
+            if (! $nextStep && $rkbu) {
                 $paguService->assertRkbuWithinPagu($rkbu);
             }
 
@@ -47,22 +66,6 @@ class ApprovalRkbuController extends Controller
                 'catatan' => $request->catatan,
                 'aksi_at' => now(),
             ]);
-
-            $currentStep = WorkflowStep::find(
-                $approval->workflow_step_id
-            );
-
-            $nextStep = WorkflowStep::where(
-                'workflow_id',
-                $currentStep->workflow_id
-            )
-                ->where(
-                    'step_order',
-                    '>',
-                    $currentStep->step_order
-                )
-                ->orderBy('step_order')
-                ->first();
 
             if ($nextStep) {
                 $positionId = $nextStep->position_id ?: $assignment->position?->parent_id;

@@ -58,6 +58,9 @@ class WorkflowApprovalService
                 throw new Exception('RKBU sudah diajukan.');
             }
 
+            // In Perencanaan, reserve subcategory pagu when the request enters the workflow.
+            app(PaguAnggaranService::class)->assertSubcategoryPaguAvailableForSubmission($rkbu);
+
             /**
              * Workflow
              */

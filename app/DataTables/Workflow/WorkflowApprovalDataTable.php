@@ -140,83 +140,89 @@ class WorkflowApprovalDataTable
                 });
             })
             ->addColumn('checkbox', function ($row) {
-                        return '
+                return '
                     <div class="form-check form-check-sm form-check-custom form-check-solid">
                         <input class="form-check-input approval-row-checkbox" type="checkbox" value="' . e($row->id) . '" ' .
-                            ($row->status === 'pending' ? '' : 'disabled') . '>
+                    ($row->status === 'pending' ? '' : 'disabled') . '>
                     </div>
                 ';
-                    })
-                    ->addColumn('nama_komponen', function ($row) {
-                        $rkbu = $row->workflowInstance?->rkbu;
-                        $details = $this->detailsForRkbu($rkbu);
-                        $detail = $details->first();
-                        $moduleLabel = $this->moduleLabel($rkbu, $details);
-                        $subcategory = $rkbu?->subKategoriRkbu;
-                        $subcategoryLabel = $subcategory
-                            ? trim($subcategory->kode_sub_kategori_rkbu . ' - ' . $subcategory->nama_sub_kategori_rkbu)
-                            : '-';
-                        $validationStatuses = ($row->workflowInstance?->approvals ?? collect())
-                            ->sortBy('sequence')
-                            ->map(function ($approval) {
-                                $status = strtolower($approval->status);
-                                $statusDisplay = [
-                                    'pending' => ['label' => 'Pending', 'class' => 'primary'],
-                                    'approved' => ['label' => 'Disetujui', 'class' => 'success'],
-                                    'rejected' => ['label' => 'Ditolak', 'class' => 'danger'],
-                                    'revision' => ['label' => 'Revisi', 'class' => 'warning'],
-                                ][$status] ?? ['label' => ucfirst($status), 'class' => 'secondary'];
-                                $validator = $approval->validatorUser?->nama
-                                    ?? $approval->position?->nama_jabatan
-                                    ?? $approval->workflowStep?->position?->nama_jabatan
-                                    ?? $approval->workflowStep?->validatorRole?->nama_validator
-                                    ?? 'Validator';
+            })
+            ->addColumn('nama_komponen', function ($row) use ($isSuperAdmin) {
+                $rkbu = $row->workflowInstance?->rkbu;
+                $details = $this->detailsForRkbu($rkbu);
+                $detail = $details->first();
+                $moduleLabel = $this->moduleLabel($rkbu, $details);
+                $subcategory = $rkbu?->subKategoriRkbu;
+                $subcategoryLabel = $subcategory
+                    ? trim($subcategory->kode_sub_kategori_rkbu . ' - ' . $subcategory->nama_sub_kategori_rkbu)
+                    : '-';
+                $validationStatuses = ($row->workflowInstance?->approvals ?? collect())
+                    ->sortBy('sequence')
+                    ->map(function ($approval) {
+                        $status = strtolower($approval->status);
+                        $statusDisplay = [
+                            'pending' => ['label' => 'Pending', 'class' => 'primary'],
+                            'approved' => ['label' => 'Disetujui', 'class' => 'success'],
+                            'rejected' => ['label' => 'Ditolak', 'class' => 'danger'],
+                            'revision' => ['label' => 'Revisi', 'class' => 'warning'],
+                        ][$status] ?? ['label' => ucfirst($status), 'class' => 'secondary'];
+                        $validator = $approval->validatorUser?->nama
+                            ?? $approval->position?->nama_jabatan
+                            ?? $approval->workflowStep?->position?->nama_jabatan
+                            ?? $approval->workflowStep?->validatorRole?->nama_validator
+                            ?? 'Validator';
 
-                                return '<span class="badge badge-light-' . $statusDisplay['class'] . ' me-2 mb-1">' .
-                                    e($validator . ': ' . $statusDisplay['label']) .
-                                    '</span>';
-                            })
-                            ->implode('');
-                        $pegawaiInfo = '';
-                        if ($detail?->getTable() === 'rkbu_detail_pegawais') {
-                            $bulan = (float) ($detail->bulan ?? $detail->jumlah_volume ?? 0);
-                            $pegawaiInfo = '<div class="text-gray-700 mt-3">'
-                                . '<div class="fw-bold mb-1">Profil Pegawai</div>'
-                                . '<div>NIP: ' . e($detail->nip ?? '-') . '</div>'
-                                . '<div>' . e($detail->tempat_lahir ?? '-') . ', ' . e($detail->tanggal_lahir ?? '-') . '</div>'
-                                . '<div>Jabatan: ' . e($detail->jabatan ?? '-') . '</div>'
-                                . '<div>Pendidikan: ' . e($detail->pendidikan ?? '-') . '</div>'
-                                . '<div>Nomor Kontrak: ' . e($detail->nomor_kontrak ?? '-') . '</div>'
-                                . '<div>TMT Pegawai: ' . e(collect([$detail->tmt_pegawai, $detail->bulan_tmt, $detail->tahun_tmt])->filter()->implode(' ' ) ?: '-') . '</div>'
-                                . '</div><div class="text-gray-700 mt-3">'
-                                . '<div class="fw-bold mb-1">Detail Anggaran</div>'
-                                . '<div>Gaji Pokok: Rp ' . number_format((float) ($detail->gaji_pokok ?? 0), 0, ',', '.')
-                                . ' × ' . e($detail->koefisien_gaji ?? 0) . ' × ' . e($bulan) . ' bulan</div>'
-                                . '<div>Total Gaji Pokok: Rp ' . number_format((float) ($detail->total_gaji_pokok ?? 0), 0, ',', '.') . '</div>'
-                                . '<div>Remunerasi: Rp ' . number_format((float) ($detail->remunerasi ?? 0), 0, ',', '.')
-                                . ' × ' . e($detail->koefisien_remunerasi ?? 0) . ' × ' . e($bulan) . ' bulan</div>'
-                                . '<div>Total Remunerasi: Rp ' . number_format((float) ($detail->total_remunerasi ?? 0), 0, ',', '.') . '</div>'
-                                . '<div>BPJS Kesehatan: ' . e($detail->bpjs_kesehatan ?? 0) . '% · BPJS Ketenagakerjaan: '
-                                . e($detail->bpjs_tk ?? 0) . '% · BPJS JHT: ' . e($detail->bpjs_jht ?? 0) . '%</div>'
-                                . '</div>';
-                        }
-                        $activityInfo = $rkbu?->subKegiatan
-                            ? '<div class="text-gray-700 mt-3">Detail Kegiatan: ' . e(trim(($rkbu->subKegiatan->kode_sub_kegiatan ?? '') . ' - ' . ($rkbu->subKegiatan->nama_sub_kegiatan ?? ''), ' -')) . '</div>'
-                            : '';
-                        return '
+                        return '<span class="badge badge-light-' . $statusDisplay['class'] . ' me-2 mb-1">' .
+                            e($validator . ': ' . $statusDisplay['label']) .
+                            '</span>';
+                    })
+                    ->implode('');
+                $pegawaiInfo = '';
+                if ($detail?->getTable() === 'rkbu_detail_pegawais') {
+                    $bulan = (float) ($detail->bulan ?? $detail->jumlah_volume ?? 0);
+                    $pegawaiInfo = '<div class="text-gray-700 mt-3">'
+                        . '<div class="fw-bold mb-1">Profil Pegawai</div>'
+                        . '<div>NIP: ' . e($detail->nip ?? '-') . '</div>'
+                        . '<div>' . e($detail->tempat_lahir ?? '-') . ', ' . e($detail->tanggal_lahir ?? '-') . '</div>'
+                        . '<div>Jabatan: ' . e($detail->jabatan ?? '-') . '</div>'
+                        . '<div>Pendidikan: ' . e($detail->pendidikan ?? '-') . '</div>'
+                        . '<div>Nomor Kontrak: ' . e($detail->nomor_kontrak ?? '-') . '</div>'
+                        . '<div>TMT Pegawai: ' . e(collect([$detail->tmt_pegawai, $detail->bulan_tmt, $detail->tahun_tmt])->filter()->implode(' ') ?: '-') . '</div>'
+                        . '</div><div class="text-gray-700 mt-3">'
+                        . '<div class="fw-bold mb-1">Detail Anggaran</div>'
+                        . '<div>Gaji Pokok: Rp ' . number_format((float) ($detail->gaji_pokok ?? 0), 0, ',', '.')
+                        . ' × ' . e($detail->koefisien_gaji ?? 0) . ' × ' . e($bulan) . ' bulan</div>'
+                        . '<div>Total Gaji Pokok: Rp ' . number_format((float) ($detail->total_gaji_pokok ?? 0), 0, ',', '.') . '</div>'
+                        . '<div>Remunerasi: Rp ' . number_format((float) ($detail->remunerasi ?? 0), 0, ',', '.')
+                        . ' × ' . e($detail->koefisien_remunerasi ?? 0) . ' × ' . e($bulan) . ' bulan</div>'
+                        . '<div>Total Remunerasi: Rp ' . number_format((float) ($detail->total_remunerasi ?? 0), 0, ',', '.') . '</div>'
+                        . '<div>BPJS Kesehatan: ' . e($detail->bpjs_kesehatan ?? 0) . '% · BPJS Ketenagakerjaan: '
+                        . e($detail->bpjs_tk ?? 0) . '% · BPJS JHT: ' . e($detail->bpjs_jht ?? 0) . '%</div>'
+                        . '</div>';
+                }
+                $activityInfo = $rkbu?->subKegiatan
+                    ? '<div class="text-gray-700 mt-3">Detail Kegiatan: ' . e(trim(($rkbu->subKegiatan->kode_sub_kegiatan ?? '') . ' - ' . ($rkbu->subKegiatan->nama_sub_kegiatan ?? ''), ' -')) . '</div>'
+                    : '';
+                return '
                     <div class="d-flex flex-column">
                         <div class="d-flex flex-wrap gap-2 mb-3 align-items-center">
                             <span class="badge badge-light-primary">Nomor RKBU: ' . e($rkbu?->nomor_rkbu ?? '-') . '</span>
                             <span class="badge badge-light-info">' . e($moduleLabel) . '</span>
                             ' . ($detail instanceof RkbuDetailPersediaan && $detail->rating
-                                ? '<span class="badge badge-light-success">Prioritas ' . e($detail->rating) . '</span>'
-                                : '') . '
-                            <span class="badge badge-light-secondary">Subkategori: ' . e($subcategoryLabel) . '</span>
+                    ? '<span class="badge badge-light-success">Prioritas ' . e($detail->rating) . '</span>'
+                    : '') . '
+                           
                             <span class="badge badge-light-warning">Sumber Dana: ' . e($rkbu?->sumberDana?->nama_sumber_dana ?? '-') . '</span>
+                            ' . ($isSuperAdmin && $row->status === 'approved' && ! $rkbu?->sub_kegiatan_id
+                    ? '<span class="badge badge-light-danger" title="RKBU disetujui tetapi belum ditentukan Sub Kegiatannya">Sub Kegiatan belum diatur</span>'
+                    : '') . '
                         </div>
                         <div class="mb-3">
                             <span class="text-gray-700 fw-bold fs-7 me-2">Status Validasi:</span>
                             ' . ($validationStatuses !== '' ? $validationStatuses : '<span class="text-muted fs-7">Belum ada data approval.</span>') . '
+                        </div>
+                         <div class="mb-0">
+                             <span class="text-gray-700 fw-bold fs-7 me-2">Subkategori: ' . e($subcategoryLabel) . '</span>
                         </div>
                         <div class="card mb-2">
                             <div class="card-body">
@@ -269,62 +275,62 @@ class WorkflowApprovalDataTable
                         </div>
                     </div>
                 ';
-                    })
-                    ->addColumn('persediaan_info', function ($row) use ($module) {
-                        if ($module !== 'persediaan') {
-                            return '';
-                        }
+            })
+            ->addColumn('persediaan_info', function ($row) use ($module) {
+                if ($module !== 'persediaan') {
+                    return '';
+                }
 
-                        $rkbu = $row->workflowInstance?->rkbu;
-                        $detail = $this->detailsForRkbu($rkbu)->first();
+                $rkbu = $row->workflowInstance?->rkbu;
+                $detail = $this->detailsForRkbu($rkbu)->first();
 
-                        return $detail instanceof RkbuDetailPersediaan
-                            ? PersediaanListPresenter::renderInfo($detail, $rkbu)
-                            : '';
-                    })
-                    ->addColumn('satuan', function ($row) {
-                        $details = $this->detailsForRkbu($row->workflowInstance?->rkbu);
-                        $detail = $details->first();
+                return $detail instanceof RkbuDetailPersediaan
+                    ? PersediaanListPresenter::renderInfo($detail, $rkbu)
+                    : '';
+            })
+            ->addColumn('satuan', function ($row) {
+                $details = $this->detailsForRkbu($row->workflowInstance?->rkbu);
+                $detail = $details->first();
 
-                        if ($detail && $detail->getTable() === 'rkbu_detail_pegawais') {
-                            return '<div class="text-end text-dark fs-6">' .
-                                e($detail->jumlah_volume ?? '-') . ' bulan</div>';
-                        }
+                if ($detail && $detail->getTable() === 'rkbu_detail_pegawais') {
+                    return '<div class="text-end text-dark fs-6">' .
+                        e($detail->jumlah_volume ?? '-') . ' bulan</div>';
+                }
 
-                        if ($detail && $detail->getTable() === 'rkbu_detail_persediaans') {
-                            return '<div class="text-end text-dark fs-6">' .
-                                e($detail->jumlah_volume ?? '-') . ' ' . e($detail->satuan_1 ?? '') .
-                                ' / ' . e($detail->sisa_vol_rkbu ?? '-') . '</div>';
-                        }
+                if ($detail && $detail->getTable() === 'rkbu_detail_persediaans') {
+                    return '<div class="text-end text-dark fs-6">' .
+                        e($detail->jumlah_volume ?? '-') . ' ' . e($detail->satuan_1 ?? '') .
+                        ' / ' . e($detail->sisa_vol_rkbu ?? '-') . '</div>';
+                }
 
-                        return '<div class="text-end text-dark fs-6">' .
-                            e($detail?->volume_1 ?? $detail?->jumlah_volume ?? '-') . ' ' . e($detail?->satuan_1 ?? '') .
-                            ($detail?->volume_2 ? ' x ' . e($detail->volume_2) . ' ' . e($detail->satuan_2 ?? '') : '') .
-                            '</div>';
-                    })
-                    ->addColumn('harga_barang', function ($row) {
-                        $detail = $this->detailsForRkbu($row->workflowInstance?->rkbu)->first();
-                        $harga = $detail?->harga_satuan;
-                        if ($harga === null && (float) ($detail?->jumlah_volume ?? 0) > 0) {
-                            $harga = (float) ($detail?->total_anggaran ?? 0) / (float) $detail->jumlah_volume;
-                        }
+                return '<div class="text-end text-dark fs-6">' .
+                    e($detail?->volume_1 ?? $detail?->jumlah_volume ?? '-') . ' ' . e($detail?->satuan_1 ?? '') .
+                    ($detail?->volume_2 ? ' x ' . e($detail->volume_2) . ' ' . e($detail->satuan_2 ?? '') : '') .
+                    '</div>';
+            })
+            ->addColumn('harga_barang', function ($row) {
+                $detail = $this->detailsForRkbu($row->workflowInstance?->rkbu)->first();
+                $harga = $detail?->harga_satuan;
+                if ($harga === null && (float) ($detail?->jumlah_volume ?? 0) > 0) {
+                    $harga = (float) ($detail?->total_anggaran ?? 0) / (float) $detail->jumlah_volume;
+                }
 
-                        $priceHtml = '<div class="text-end text-dark fw-bold fs-6">Rp. ' .
-                            number_format((float) $harga, 0, ',', '.') . '</div>';
-                        if ($detail instanceof RkbuDetailPersediaan) {
-                            $priceHtml .= '<div class="text-end text-muted fs-7">PPN: ' . e($detail->ppn ?? 0) . '%</div>';
-                        }
+                $priceHtml = '<div class="text-end text-dark fw-bold fs-6">Rp. ' .
+                    number_format((float) $harga, 0, ',', '.') . '</div>';
+                if ($detail instanceof RkbuDetailPersediaan) {
+                    $priceHtml .= '<div class="text-end text-muted fs-7">PPN: ' . e($detail->ppn ?? 0) . '%</div>';
+                }
 
-                        return $priceHtml;
-                    })
-                    ->addColumn('total', function ($row) {
-                        $total = $this->detailsForRkbu($row->workflowInstance?->rkbu)->sum('total_anggaran');
+                return $priceHtml;
+            })
+            ->addColumn('total', function ($row) {
+                $total = $this->detailsForRkbu($row->workflowInstance?->rkbu)->sum('total_anggaran');
 
-                        return '<div class="text-end text-dark fw-bold fs-6">Rp.' .
-                            number_format((float) $total, 0, ',', '.') . '</div>';
-                    })
-                    ->addColumn('action', function ($row) use ($isSuperAdmin) {
-                        $actions = '
+                return '<div class="text-end text-dark fw-bold fs-6">Rp.' .
+                    number_format((float) $total, 0, ',', '.') . '</div>';
+            })
+            ->addColumn('action', function ($row) use ($isSuperAdmin) {
+                $actions = '
                     <button type="button"
                         class="btn btn-icon btn-bg-light btn-active-color-info btn-sm me-1 btn-detail"
                         data-id="' . e($row->id) . '"
@@ -338,8 +344,8 @@ class WorkflowApprovalDataTable
                         </span>
                     </button>';
 
-                        if ($row->status === 'pending' && ! $isSuperAdmin) {
-                            $actions .= '
+                if ($row->status === 'pending' && ! $isSuperAdmin) {
+                    $actions .= '
                         <button type="button" class="btn btn-icon btn-bg-light btn-active-color-success btn-sm me-1 btn-approve" data-id="' . e($row->id) . '" data-url="' . e(route('workflowapproval.approve', $row->id)) . '" title="Approve">
                             <i class="fas fa-check"></i>
                         </button>
@@ -349,10 +355,10 @@ class WorkflowApprovalDataTable
                         <button type="button" class="btn btn-icon btn-bg-light btn-active-color-danger btn-sm btn-reject" data-id="' . e($row->id) . '" data-url="' . e(route('workflowapproval.reject', $row->id)) . '" title="Reject">
                             <i class="fas fa-times"></i>
                         </button>';
-                        }
+                }
 
-                        return '<div class="d-flex justify-content-end flex-shrink-0">' . $actions . '</div>';
-                    })
+                return '<div class="d-flex justify-content-end flex-shrink-0">' . $actions . '</div>';
+            })
             ->rawColumns(['checkbox', 'nama_komponen', 'persediaan_info', 'satuan', 'harga_barang', 'total', 'action'])
             ->make(true);
     }
@@ -417,7 +423,7 @@ class WorkflowApprovalDataTable
             'barjas' => $query->whereHas('detailBarjas'),
             'pegawai' => $query->whereHas('detailPegawai'),
             'persediaan' => $query->whereHas('detailPersediaan'),
-            'modal' => $query->where(fn ($modalQuery) => $modalQuery
+            'modal' => $query->where(fn($modalQuery) => $modalQuery
                 ->whereHas('detailModal')
                 ->orWhereHas('detailModalAlkes')),
             'modal-kantor' => $query->whereHas('detailModal')
@@ -493,5 +499,4 @@ class WorkflowApprovalDataTable
             }
         });
     }
-
 }

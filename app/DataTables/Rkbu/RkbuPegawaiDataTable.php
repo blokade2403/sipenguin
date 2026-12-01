@@ -85,9 +85,11 @@ class RkbuPegawaiDataTable extends DataTable
                         . e(route('rkbu.pegawai.edit', $row->id)) . '" title="Edit"><i class="fas fa-edit"></i></a>';
                 }
                 $isDraft = $row->rkbu?->status === 'draft';
-                if (($isDraft || $canSubmit) && ($isDraft || $user->status_edit === 'aktif')) {
-                    $submitDisabled = $isDraft ? ' disabled aria-disabled="true"' : '';
-                    $submitClass = $isDraft ? ' disabled' : '';
+                $canSubmitDraft = $isDraft && (string) $row->rkbu?->created_by === (string) $user->id
+                    && $user->status_edit === 'aktif';
+                if ($canSubmitDraft || ($canSubmit && $user->status_edit === 'aktif')) {
+                    $submitDisabled = '';
+                    $submitClass = '';
                     $actions .= '<button class="btn btn-icon btn-bg-light btn-active-color-success btn-sm me-1 pegawai-submit' . $submitClass . '" type="button"' . $submitDisabled . ' data-url="'
                         . e(route('rkbu.pegawai.submit', $row->id)) . '" title="Ajukan"><i class="fas fa-paper-plane"></i></button>';
                 }

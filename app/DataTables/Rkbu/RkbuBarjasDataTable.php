@@ -239,30 +239,19 @@ class RkbuBarjasDataTable extends DataTable
                 $editButton = '';
                 $deleteButton = '';
 
-                // Submit / Resubmit
-                if ($status == 'draft') {
-
+                // Submit / Resubmit is available while editing is enabled.
+                if (in_array($status, ['draft', 'revision', 'rejected'])) {
+                    $canSubmit = auth()->user()->status_edit === 'aktif';
+                    $isResubmit = in_array($status, ['revision', 'rejected']);
                     $submitButton = '
         <button type="button"
-            class="btn btn-icon btn-bg-light btn-active-color-success btn-sm me-1 btn-submit disabled"
-            disabled aria-disabled="true"
+            class="btn btn-icon btn-bg-light btn-active-color-' . ($isResubmit ? 'warning' : 'success') . ' btn-sm me-1 btn-submit' . ($canSubmit ? '' : ' disabled') . '"
+            ' . ($canSubmit ? '' : 'disabled aria-disabled="true"') . '
             data-id="' . $row->id . '"
             data-url="' . route('rkbu.barjas.submit', $row->id) . '"
-            title="Ajukan RKBU">
+            title="' . ($isResubmit ? 'Ajukan Ulang' : 'Ajukan RKBU') . '">
 
-            <i class="fas fa-paper-plane"></i>
-
-        </button>';
-                } elseif (auth()->user()->status_edit === 'aktif' && in_array($status, ['revision', 'rejected'])) {
-
-                    $submitButton = '
-        <button type="button"
-            class="btn btn-icon btn-bg-light btn-active-color-warning btn-sm me-1 btn-submit"
-            data-id="' . $row->id . '"
-            data-url="' . route('rkbu.barjas.submit', $row->id) . '"
-            title="Ajukan Ulang">
-
-            <i class="fas fa-redo"></i>
+            <i class="fas ' . ($isResubmit ? 'fa-redo' : 'fa-paper-plane') . '"></i>
 
         </button>';
                 }
