@@ -56,7 +56,9 @@ class PendapatanController extends Controller
         ];
         $summary['selisih_kas'] = $summary['realisasi_pendapatan'] - $summary['realisasi_belanja'];
 
-        return view('pendapatan.index', compact('years', 'year', 'yearId', 'accounts', 'targets', 'expenseMonthly', 'summary'))
+        $canManage = $request->user()->hasRole('Super Admin') || $request->user()->hasRole('Bendahara');
+
+        return view('pendapatan.index', compact('years', 'year', 'yearId', 'accounts', 'targets', 'expenseMonthly', 'summary', 'canManage'))
             ->with('months', self::MONTHS);
     }
 

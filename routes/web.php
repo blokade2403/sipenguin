@@ -141,12 +141,14 @@ Route::middleware('auth')->group(function () {
     });
     Route::prefix('pendapatan')->name('pendapatan.')->controller(PendapatanController::class)->group(function () {
         Route::get('/', 'index')->name('index');
-        Route::post('/rekening', 'saveAccount')->name('rekening.save');
-        Route::put('/rekening/{id}', 'updateAccount')->name('rekening.update');
-        Route::post('/target', 'saveTarget')->name('target.save');
-        Route::put('/target/{id}', 'updateTarget')->name('target.update');
-        Route::post('/realisasi', 'saveRealization')->name('realisasi.save');
-        Route::put('/realisasi/{id}', 'updateRealization')->name('realisasi.update');
+        Route::middleware('checkRole:Super Admin,Bendahara')->group(function () {
+            Route::post('/rekening', 'saveAccount')->name('rekening.save');
+            Route::put('/rekening/{id}', 'updateAccount')->name('rekening.update');
+            Route::post('/target', 'saveTarget')->name('target.save');
+            Route::put('/target/{id}', 'updateTarget')->name('target.update');
+            Route::post('/realisasi', 'saveRealization')->name('realisasi.save');
+            Route::put('/realisasi/{id}', 'updateRealization')->name('realisasi.update');
+        });
     });
     Route::get('/monitoring-anggaran/blud', [MonitoringAnggaranController::class, 'blud'])->name('monitoring-anggaran.blud');
     Route::get('/monitoring-anggaran/keseluruhan', [MonitoringAnggaranController::class, 'keseluruhan'])->name('monitoring-anggaran.keseluruhan');
