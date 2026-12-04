@@ -217,10 +217,11 @@ class DashboardController extends Controller
             ->join('units as unit', 'unit.id', '=', 'usulan.unit_id')
             ->leftJoin('usulan_belanja_items as item', 'item.usulan_belanja_id', '=', 'usulan.id')
             ->where('usulan.tahun_anggaran_id', $tahunAnggaranId)
-            ->whereIn('usulan.status_usulan', ['proses', 'revision', 'approved', 'rejected'])
+            ->whereIn('usulan.status_usulan', ['draft', 'proses', 'revision', 'approved', 'rejected'])
             ->groupBy('unit.id', 'unit.nama_unit')
             ->selectRaw("unit.id as unit_id, unit.nama_unit,
                 SUM(COALESCE(item.harga_satuan, 0) * COALESCE(item.volume, 0) * (1 + COALESCE(item.ppn, 0) / 100)) as total_usulan,
+                SUM(CASE WHEN usulan.status_usulan = 'draft' THEN COALESCE(item.harga_satuan, 0) * COALESCE(item.volume, 0) * (1 + COALESCE(item.ppn, 0) / 100) ELSE 0 END) as draft_usulan,
                 SUM(CASE WHEN usulan.status_usulan IN ('proses', 'revision') THEN COALESCE(item.harga_satuan, 0) * COALESCE(item.volume, 0) * (1 + COALESCE(item.ppn, 0) / 100) ELSE 0 END) as perlu_validasi,
                 SUM(CASE WHEN usulan.status_usulan = 'approved' THEN COALESCE(item.harga_satuan, 0) * COALESCE(item.volume, 0) * (1 + COALESCE(item.ppn, 0) / 100) ELSE 0 END) as tervalidasi_akhir,
                 SUM(CASE WHEN usulan.status_usulan = 'rejected' THEN COALESCE(item.harga_satuan, 0) * COALESCE(item.volume, 0) * (1 + COALESCE(item.ppn, 0) / 100) ELSE 0 END) as ditolak,
@@ -233,10 +234,11 @@ class DashboardController extends Controller
             $rkbuUnitTotals = DB::table($table . ' as detail')
                 ->join('rkbus', 'rkbus.id', '=', 'detail.rkbu_id')
                 ->where('rkbus.tahun_anggaran_id', $tahunAnggaranId)
-                ->whereIn('rkbus.status', ['proses', 'revision', 'approved', 'rejected'])
+                ->whereIn('rkbus.status', ['draft', 'proses', 'revision', 'approved', 'rejected'])
                 ->groupBy('rkbus.unit_id')
                 ->selectRaw("rkbus.unit_id,
-                    SUM(COALESCE(detail.total_anggaran, 0)) as total_diajukan,
+                    SUM(CASE WHEN rkbus.status = 'proses' THEN COALESCE(detail.total_anggaran, 0) ELSE 0 END) as total_diajukan,
+                    SUM(CASE WHEN rkbus.status = 'draft' THEN COALESCE(detail.total_anggaran, 0) ELSE 0 END) as draft,
                     SUM(CASE WHEN rkbus.status = 'approved' THEN COALESCE(detail.total_anggaran, 0) ELSE 0 END) as tervalidasi_akhir,
                     SUM(CASE WHEN rkbus.status = 'rejected' THEN COALESCE(detail.total_anggaran, 0) ELSE 0 END) as ditolak")
                 ->get();
@@ -248,10 +250,12 @@ class DashboardController extends Controller
 
                 $rkbuTotalsByUnit[$totals->unit_id] ??= [
                     'diajukan' => 0.0,
+                    'draft' => 0.0,
                     'tervalidasi_akhir' => 0.0,
                     'ditolak' => 0.0,
                 ];
                 $rkbuTotalsByUnit[$totals->unit_id]['diajukan'] += (float) $totals->total_diajukan;
+                $rkbuTotalsByUnit[$totals->unit_id]['draft'] += (float) $totals->draft;
                 $rkbuTotalsByUnit[$totals->unit_id]['tervalidasi_akhir'] += (float) $totals->tervalidasi_akhir;
                 $rkbuTotalsByUnit[$totals->unit_id]['ditolak'] += (float) $totals->ditolak;
             }
@@ -268,10 +272,12 @@ class DashboardController extends Controller
                 'unit_id' => $unitId,
                 'nama_unit' => $usulan->nama_unit ?? $unitNames->get($unitId, 'Unit tidak ditemukan'),
                 'total_usulan' => (float) ($usulan->total_usulan ?? 0),
+                'draft_usulan' => (float) ($usulan->draft_usulan ?? 0),
                 'perlu_validasi' => (float) ($usulan->perlu_validasi ?? 0),
                 'tervalidasi_akhir' => (float) ($usulan->tervalidasi_akhir ?? 0),
                 'ditolak' => (float) ($usulan->ditolak ?? 0),
                 'rkbu_diajukan' => (float) ($rkbu['diajukan'] ?? 0),
+                'rkbu_draft' => (float) ($rkbu['draft'] ?? 0),
                 'rkbu_tervalidasi_akhir' => (float) ($rkbu['tervalidasi_akhir'] ?? 0),
                 'rkbu_ditolak' => (float) ($rkbu['ditolak'] ?? 0),
             ];

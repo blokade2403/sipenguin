@@ -253,7 +253,7 @@
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
                             <label class="d-flex align-items-center gap-2 mb-0 text-muted fs-7" for="unit-page-size">
                                 Tampilkan
-                                <select id="unit-page-size" class="form-select form-select-sm w-auto" aria-label="Jumlah entri per halaman">
+                                <select id="unit-page-size" class="form-select form-select-sm w-auto" data-no-select2 aria-label="Jumlah entri per halaman">
                                     <option value="10" selected>10</option>
                                     <option value="25">25</option>
                                     <option value="50">50</option>
@@ -268,14 +268,14 @@
                         </div>
                         <div class="table-responsive">
                             <table class="table table-row-dashed table-row-gray-300 align-middle gs-0 gy-4">
-                                <thead><tr class="fw-bold text-muted"><th>No.</th><th>Nama Unit</th><th class="text-end">Total Usulan Belanja</th><th class="text-end">Perlu Validasi Usulan</th><th class="text-end">Usulan Disetujui</th><th class="text-end">Usulan Ditolak</th><th class="text-end">Total RKBU Diajukan</th><th class="text-end">RKBU Tervalidasi Akhir</th><th class="text-end">RKBU Ditolak</th></tr></thead>
+                                <thead><tr class="fw-bold text-muted"><th>No.</th><th>Nama Unit</th><th class="text-end">Total Usulan Belanja</th><th class="text-end">Masih Draft</th><th class="text-end">Perlu Validasi Usulan</th><th class="text-end">Usulan Disetujui</th><th class="text-end">Usulan Ditolak</th><th class="text-end">Total RKBU Diajukan</th><th class="text-end">RKBU Draft</th><th class="text-end">RKBU Tervalidasi Akhir</th><th class="text-end">RKBU Ditolak</th></tr></thead>
                                 <tbody>
                                     @forelse ($unitInputan as $index => $unit)
-                                        <tr data-unit-row><td data-unit-number>{{ $index + 1 }}</td><td class="fw-semibold text-gray-800">{{ $unit->nama_unit }}</td><td class="text-end">{{ $rupiah($unit->total_usulan) }}</td><td class="text-end">{{ $rupiah($unit->perlu_validasi) }}</td><td class="text-end text-success fw-semibold">{{ $rupiah($unit->tervalidasi_akhir) }}</td><td class="text-end text-danger">{{ $rupiah($unit->ditolak) }}</td><td class="text-end">{{ $rupiah($unit->rkbu_diajukan) }}</td><td class="text-end text-success fw-semibold">{{ $rupiah($unit->rkbu_tervalidasi_akhir) }}</td><td class="text-end text-danger">{{ $rupiah($unit->rkbu_ditolak) }}</td></tr>
+                                        <tr data-unit-row><td data-unit-number>{{ $index + 1 }}</td><td class="fw-semibold text-gray-800">{{ $unit->nama_unit }}</td><td class="text-end">{{ $rupiah($unit->total_usulan) }}</td><td class="text-end text-warning fw-semibold">{{ $rupiah($unit->draft_usulan) }}</td><td class="text-end">{{ $rupiah($unit->perlu_validasi) }}</td><td class="text-end text-success fw-semibold">{{ $rupiah($unit->tervalidasi_akhir) }}</td><td class="text-end text-danger">{{ $rupiah($unit->ditolak) }}</td><td class="text-end">{{ $rupiah($unit->rkbu_diajukan) }}</td><td class="text-end text-warning fw-semibold">{{ $rupiah($unit->rkbu_draft) }}</td><td class="text-end text-success fw-semibold">{{ $rupiah($unit->rkbu_tervalidasi_akhir) }}</td><td class="text-end text-danger">{{ $rupiah($unit->rkbu_ditolak) }}</td></tr>
                                     @empty
-                                        <tr><td colspan="9" class="text-center text-muted py-8">Belum ada inputan unit pada tahun anggaran ini.</td></tr>
+                                        <tr><td colspan="11" class="text-center text-muted py-8">Belum ada inputan unit pada tahun anggaran ini.</td></tr>
                                     @endforelse
-                                    <tr id="unit-no-results" class="d-none"><td colspan="9" class="text-center text-muted py-8">Tidak ada data yang cocok dengan pencarian.</td></tr>
+                                    <tr id="unit-no-results" class="d-none"><td colspan="11" class="text-center text-muted py-8">Tidak ada data yang cocok dengan pencarian.</td></tr>
                                 </tbody>
                             </table>
                         </div>
