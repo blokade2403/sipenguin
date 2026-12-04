@@ -2,8 +2,8 @@
 
 namespace App\Services\Workflow;
 
-use App\Models\Workflow\Workflow;
-use App\Models\Workflow\WorkflowStep;
+use App\Models\WorkFlow\Workflow;
+use App\Models\WorkFlow\WorkflowStep;
 
 class WorkflowService
 {

@@ -65,7 +65,7 @@ use App\Http\Controllers\Pengadaan\PerusahaanController;
 use App\Http\Controllers\WorkFlow\ApprovalController;
 use App\Http\Controllers\WorkFlow\PositionSubKategoriRkbuController;
 use App\Http\Controllers\WorkFlow\PptkKategoriController;
-use App\Http\Controllers\Workflow\WorkflowApprovalController;
+use App\Http\Controllers\WorkFlow\WorkflowApprovalController;
 use App\Http\Controllers\WorkFlow\RkbuEditHistoryController;
 use App\Http\Controllers\WorkFlow\WorkflowController;
 use App\Http\Controllers\WorkFlow\WorkflowStepController;

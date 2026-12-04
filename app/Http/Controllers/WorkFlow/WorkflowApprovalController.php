@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Workflow;
+namespace App\Http\Controllers\WorkFlow;
 
 use App\Http\Controllers\Controller;
 use App\DataTables\Workflow\WorkflowApprovalDataTable;
