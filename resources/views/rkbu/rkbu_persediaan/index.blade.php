@@ -26,8 +26,8 @@
                         <div class="alert alert-success">{{ session('success') }}</div>
                     @endif
                     <div class="text-muted small mb-4">Isi file berdasarkan template. Gunakan kode subkategori yang aktif; semua baris akan divalidasi sebelum data disimpan.</div>
-                    <form id="persediaan-filter-form" action="{{ route('rkbu.persediaan.print') }}" method="GET" class="row g-3 align-items-end mb-5">
-                        <div class="col-md-4 col-lg-3">
+                    <form id="persediaan-filter-form" action="{{ route('rkbu.persediaan.print') }}" method="GET" class="rkbu-filter-layout mb-5 {{ auth()->user()->hasRole('Super Admin') ? 'rkbu-filter-layout--admin' : '' }}">
+                        <div class="rkbu-filter-field">
                             <label for="filter-sumber-dana" class="form-label">Sumber Dana</label>
                             <select id="filter-sumber-dana" name="sumber_dana_id" class="form-select">
                                 <option value="">Semua Sumber Dana</option>
@@ -38,7 +38,7 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-md-4 col-lg-4">
+                        <div class="rkbu-filter-field">
                             <label for="persediaan-filter-subkategori" class="form-label">Subkategori RKBU</label>
                             <select id="persediaan-filter-subkategori" name="sub_kategori_rkbu_id" class="form-select"
                                 data-control="select2" data-placeholder="Semua Subkategori RKBU">
@@ -50,7 +50,7 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-md-4 col-lg-2">
+                        <div class="rkbu-filter-field">
                             <label for="filter-approval-status" class="form-label">Status Approval</label>
                             <select id="filter-approval-status" name="approval_status" class="form-select">
                                 <option value="">Semua Status</option>
@@ -60,7 +60,7 @@
                             </select>
                         </div>
                         @if (auth()->user()->hasRole('Super Admin'))
-                        <div class="col-md-4 col-lg-3">
+                        <div class="rkbu-filter-field">
                             <label for="filter-pengusul" class="form-label">Nama Pengusul</label>
                             <select id="filter-pengusul" class="form-select" data-control="select2" data-placeholder="Semua Pengusul">
                                 <option value="">Semua Pengusul</option>
@@ -70,7 +70,7 @@
                             </select>
                         </div>
                         @endif
-                        <div class="col-md-12 col-lg-3 d-flex flex-wrap gap-2">
+                        <div class="rkbu-filter-actions">
                             <button type="button" class="btn btn-primary" id="persediaan-apply-filter">
                                 Terapkan Filter
                             </button>
@@ -82,6 +82,7 @@
                             </button>
                         </div>
                     </form>
+                    @include('rkbu.partials.filter_layout_styles')
                     <div class="table-responsive">
                             {!! $dataTable->table(['class' => 'table table-row-dashed table-row-gray-300 align-middle gs-0 gy-4'], true) !!}
                          {{-- @include('rkbu.rkbu_persediaan.modal_edit') --}}

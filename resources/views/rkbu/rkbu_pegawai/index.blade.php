@@ -26,8 +26,8 @@
                         <div class="alert alert-danger">{{ session('error') }}</div>
                     @endif
 
-                    <div class="row g-3 align-items-end mb-5">
-                        <div class="col-md-4 col-lg-3">
+                    <div class="rkbu-filter-layout mb-5 {{ auth()->user()->hasRole('Super Admin') ? 'rkbu-filter-layout--admin' : '' }}">
+                        <div class="rkbu-filter-field">
                             <label for="pegawai-filter-sumber-dana" class="form-label">Sumber Dana</label>
                             <select id="pegawai-filter-sumber-dana" class="form-select">
                                 <option value="">Semua Sumber Dana</option>
@@ -36,7 +36,7 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-md-4 col-lg-4">
+                        <div class="rkbu-filter-field">
                             <label for="pegawai-filter-subkategori" class="form-label">Subkategori RKBU</label>
                             <select id="pegawai-filter-subkategori" class="form-select" data-control="select2"
                                 data-placeholder="Semua Subkategori RKBU">
@@ -48,7 +48,7 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="col-md-4 col-lg-2">
+                        <div class="rkbu-filter-field">
                             <label for="pegawai-filter-status" class="form-label">Status Approval</label>
                             <select id="pegawai-filter-status" class="form-select">
                                 <option value="">Semua Status</option>
@@ -58,7 +58,7 @@
                             </select>
                         </div>
                         @if (auth()->user()->hasRole('Super Admin'))
-                        <div class="col-md-4 col-lg-3">
+                        <div class="rkbu-filter-field">
                             <label for="pegawai-filter-pengusul" class="form-label">Nama Pengusul</label>
                             <select id="pegawai-filter-pengusul" class="form-select" data-control="select2" data-placeholder="Semua Pengusul">
                                 <option value="">Semua Pengusul</option>
@@ -68,11 +68,12 @@
                             </select>
                         </div>
                         @endif
-                        <div class="col-md-12 col-lg-3 d-flex flex-wrap gap-2">
+                        <div class="rkbu-filter-actions">
                             <button type="button" class="btn btn-primary" id="pegawai-apply-filter">Terapkan Filter</button>
                             <button type="button" class="btn btn-light" id="pegawai-reset-filter">Reset</button>
                         </div>
                     </div>
+                    @include('rkbu.partials.filter_layout_styles')
 
                     <div class="table-responsive">
                         {!! $dataTable->table(['class' => 'table table-row-dashed table-row-gray-300 align-middle gs-0 gy-4'], true) !!}

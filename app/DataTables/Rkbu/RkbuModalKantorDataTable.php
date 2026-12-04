@@ -242,8 +242,10 @@ class RkbuModalKantorDataTable extends DataTable
                 $deleteButton = '';
 
                 // Submit / Resubmit
-                if ($status === 'draft' && auth()->user()->status_edit === 'aktif'
-                    && (string) optional($row->rkbu)->created_by === (string) auth()->id()) {
+                if (
+                    $status === 'draft' && auth()->user()->status_edit === 'aktif'
+                    && (string) optional($row->rkbu)->created_by === (string) auth()->id()
+                ) {
 
                     $submitButton = '
         <button type="button"

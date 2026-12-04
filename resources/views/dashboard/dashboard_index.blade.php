@@ -250,21 +250,40 @@
                         </div>
                     </div>
                     <div class="card-body pt-2">
-                        <div class="dashboard-table-search mb-4">
-                            <i class="fas fa-search" aria-hidden="true"></i>
-                            <input type="search" id="unit-search" class="form-control form-control-sm" placeholder="Cari nama unit..." aria-label="Cari nama unit">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+                            <label class="d-flex align-items-center gap-2 mb-0 text-muted fs-7" for="unit-page-size">
+                                Tampilkan
+                                <select id="unit-page-size" class="form-select form-select-sm w-auto" aria-label="Jumlah entri per halaman">
+                                    <option value="10" selected>10</option>
+                                    <option value="25">25</option>
+                                    <option value="50">50</option>
+                                    <option value="100">100</option>
+                                </select>
+                                entri
+                            </label>
+                            <div class="dashboard-table-search">
+                                <i class="fas fa-search" aria-hidden="true"></i>
+                                <input type="search" id="unit-search" class="form-control form-control-sm" placeholder="Cari nama unit..." aria-label="Cari nama unit">
+                            </div>
                         </div>
                         <div class="table-responsive">
                             <table class="table table-row-dashed table-row-gray-300 align-middle gs-0 gy-4">
                                 <thead><tr class="fw-bold text-muted"><th>No.</th><th>Nama Unit</th><th class="text-end">Total Usulan Belanja</th><th class="text-end">Perlu Validasi Usulan</th><th class="text-end">Usulan Disetujui</th><th class="text-end">Usulan Ditolak</th><th class="text-end">Total RKBU Diajukan</th><th class="text-end">RKBU Tervalidasi Akhir</th><th class="text-end">RKBU Ditolak</th></tr></thead>
                                 <tbody>
                                     @forelse ($unitInputan as $index => $unit)
-                                        <tr data-unit-row><td>{{ $index + 1 }}</td><td class="fw-semibold text-gray-800">{{ $unit->nama_unit }}</td><td class="text-end">{{ $rupiah($unit->total_usulan) }}</td><td class="text-end">{{ $rupiah($unit->perlu_validasi) }}</td><td class="text-end text-success fw-semibold">{{ $rupiah($unit->tervalidasi_akhir) }}</td><td class="text-end text-danger">{{ $rupiah($unit->ditolak) }}</td><td class="text-end">{{ $rupiah($unit->rkbu_diajukan) }}</td><td class="text-end text-success fw-semibold">{{ $rupiah($unit->rkbu_tervalidasi_akhir) }}</td><td class="text-end text-danger">{{ $rupiah($unit->rkbu_ditolak) }}</td></tr>
+                                        <tr data-unit-row><td data-unit-number>{{ $index + 1 }}</td><td class="fw-semibold text-gray-800">{{ $unit->nama_unit }}</td><td class="text-end">{{ $rupiah($unit->total_usulan) }}</td><td class="text-end">{{ $rupiah($unit->perlu_validasi) }}</td><td class="text-end text-success fw-semibold">{{ $rupiah($unit->tervalidasi_akhir) }}</td><td class="text-end text-danger">{{ $rupiah($unit->ditolak) }}</td><td class="text-end">{{ $rupiah($unit->rkbu_diajukan) }}</td><td class="text-end text-success fw-semibold">{{ $rupiah($unit->rkbu_tervalidasi_akhir) }}</td><td class="text-end text-danger">{{ $rupiah($unit->rkbu_ditolak) }}</td></tr>
                                     @empty
                                         <tr><td colspan="9" class="text-center text-muted py-8">Belum ada inputan unit pada tahun anggaran ini.</td></tr>
                                     @endforelse
+                                    <tr id="unit-no-results" class="d-none"><td colspan="9" class="text-center text-muted py-8">Tidak ada data yang cocok dengan pencarian.</td></tr>
                                 </tbody>
                             </table>
+                        </div>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-3">
+                            <span id="unit-table-info" class="text-muted fs-7" aria-live="polite"></span>
+                            <nav aria-label="Navigasi halaman daftar inputan unit">
+                                <ul id="unit-pagination" class="pagination pagination-sm mb-0"></ul>
+                            </nav>
                         </div>
                     </div>
                 </div>
@@ -295,6 +314,7 @@
         #ringkasan .card:hover { transform: translateY(-3px); box-shadow: 0 1rem 2rem rgba(30, 50, 80, .08) !important; }
         #ringkasan .card:hover .dashboard-icon { transform: scale(1.08); }
         .dashboard-table-search { position: relative; max-width: 320px; }
+        .dashboard-table-search input { min-width: 220px; }
         .dashboard-table-search input { padding-left: 2.3rem; }
         .dashboard-table-search i { position: absolute; z-index: 1; left: .8rem; top: 50%; transform: translateY(-50%); color: #99a1b7; }
         .dashboard-hero, #ringkasan, #perbandingan-blud, #perjalanan-anggaran, #input-unit { scroll-margin-top: 1.5rem; }
@@ -310,10 +330,70 @@
             const input = document.getElementById('unit-search');
             if (!input) return;
             const rows = [...document.querySelectorAll('[data-unit-row]')];
-            input.addEventListener('input', () => {
+            const pageSizeSelect = document.getElementById('unit-page-size');
+            const info = document.getElementById('unit-table-info');
+            const pagination = document.getElementById('unit-pagination');
+            const noResults = document.getElementById('unit-no-results');
+            let currentPage = 1;
+
+            const addPageButton = (label, page, { active = false, disabled = false, ariaLabel = label } = {}) => {
+                const item = document.createElement('li');
+                item.className = `page-item${active ? ' active' : ''}${disabled ? ' disabled' : ''}`;
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'page-link';
+                button.textContent = label;
+                button.setAttribute('aria-label', ariaLabel);
+                if (active) button.setAttribute('aria-current', 'page');
+                button.disabled = disabled;
+                button.addEventListener('click', () => {
+                    currentPage = page;
+                    render();
+                });
+                item.append(button);
+                pagination.append(item);
+            };
+
+            const render = () => {
                 const query = input.value.trim().toLocaleLowerCase('id');
-                rows.forEach(row => row.classList.toggle('d-none', !row.textContent.toLocaleLowerCase('id').includes(query)));
+                const filteredRows = rows.filter(row => row.textContent.toLocaleLowerCase('id').includes(query));
+                const pageSize = Number(pageSizeSelect.value) || 10;
+                const pageCount = Math.ceil(filteredRows.length / pageSize);
+                currentPage = Math.min(Math.max(currentPage, 1), Math.max(pageCount, 1));
+                const start = (currentPage - 1) * pageSize;
+                const end = Math.min(start + pageSize, filteredRows.length);
+
+                rows.forEach(row => row.classList.add('d-none'));
+                filteredRows.slice(start, end).forEach((row, index) => {
+                    row.classList.remove('d-none');
+                    row.querySelector('[data-unit-number]').textContent = start + index + 1;
+                });
+                noResults.classList.toggle('d-none', !rows.length || filteredRows.length > 0);
+                info.textContent = filteredRows.length
+                    ? `Menampilkan ${start + 1}–${end} dari ${filteredRows.length} entri${filteredRows.length !== rows.length ? ` (difilter dari ${rows.length})` : ''}`
+                    : `Menampilkan 0 dari ${rows.length} entri`;
+
+                pagination.replaceChildren();
+                if (pageCount <= 1) return;
+                addPageButton('‹', currentPage - 1, { disabled: currentPage === 1, ariaLabel: 'Halaman sebelumnya' });
+                let firstPage = Math.max(1, currentPage - 3);
+                let lastPage = Math.min(pageCount, firstPage + 6);
+                firstPage = Math.max(1, lastPage - 6);
+                for (let page = firstPage; page <= lastPage; page++) {
+                    addPageButton(String(page), page, { active: page === currentPage, ariaLabel: `Halaman ${page}` });
+                }
+                addPageButton('›', currentPage + 1, { disabled: currentPage === pageCount, ariaLabel: 'Halaman berikutnya' });
+            };
+
+            input.addEventListener('input', () => {
+                currentPage = 1;
+                render();
             });
+            pageSizeSelect.addEventListener('change', () => {
+                currentPage = 1;
+                render();
+            });
+            render();
         })();
     </script>
 @endsection
