@@ -350,9 +350,10 @@ class PengadaanWorkflowController extends Controller
             || (str_starts_with($spj->pengadaan_step, 'validasi_') && $spj->pengadaan_step !== 'validasi_barang'))) {
             $step = $this->isBastWorkflowStep($workflowStep, $spj)
                 ? 'input_bast'
-                : ($this->isBendaharaReceiptStep($workflowStepName) ? 'verifikasi_bendahara' : 'workflow');
+                : 'workflow';
         }
         $isAdmin = auth()->user()->hasRole('Administrator') || auth()->user()->hasRole('Super Admin');
+        $canEditBast = auth()->user()->hasRole('Super Admin') || auth()->user()->hasRole('Admin Pengadaan');
         $logs = DB::table('pengadaan_workflow_logs')->leftJoin('users', 'users.id', '=', 'pengadaan_workflow_logs.user_id')
             ->where('spj_id', $spj->id)->orderBy('pengadaan_workflow_logs.created_at')->get([
                 'pengadaan_workflow_logs.*',
@@ -367,11 +368,13 @@ class PengadaanWorkflowController extends Controller
             'canFoto' => $isAdmin || $this->isAssignedPendukung($spj),
             'canValidasi' => $isAdmin || $this->userCanApproveIdentity('pengurus barang', $spj) || auth()->user()->hasRole('Pengurus Barang'),
             'canBast' => $isAdmin || auth()->user()->hasRole('Admin Pengadaan'),
+            'canEditBast' => $canEditBast,
             'canTukarFaktur' => $isAdmin || auth()->user()->hasRole('Admin Pengadaan'),
+            'canEditTukarFaktur' => $canEditBast,
             'canPenyerahanSpjAdmin' => $isAdmin
                 || auth()->user()->hasRole('Admin Pengadaan')
                 || ($step === 'input_penyerahan_spj_admin' && $workflowStep && $this->userCanApproveWorkflowStep($workflowStep, $spj)),
-            'canLanjutan' => $this->canProcessStep($step),
+            'canLanjutan' => $this->canProcessStep($step, $spj),
             'workflowStep' => $workflowStep,
             'workflowStepName' => $workflowStepName,
             'canWorkflowStep' => $workflowStep && $this->userCanApproveWorkflowStep($workflowStep, $spj),
@@ -452,7 +455,7 @@ class PengadaanWorkflowController extends Controller
         $terminal = strtolower(trim((string) $spj->pengadaan_step)) === 'selesai'
             || in_array(strtolower(trim((string) $spj->status_spj)), ['sudah di bayar', 'selesai', 'paid'], true);
 
-        return $steps->map(function ($step) use ($approvals, $master, $currentOrder, $pengurusOrder, $terminal) {
+        return $steps->map(function ($step) use ($spj, $approvals, $master, $currentOrder, $pengurusOrder, $terminal) {
             $name = $this->workflowStepName($step);
             $identity = strtolower(trim((string) ($step->is_pptk_step
                 ? 'pptk'
@@ -479,15 +482,21 @@ class PengadaanWorkflowController extends Controller
                 $done = strtolower(trim((string) ($spj->status_verifikasi_pengurus_barang ?? ''))) === 'selesai';
             }
             if (! $done && $identity === 'bendahara' && $master) {
-                $done = in_array(strtolower(trim((string) ($master->status_serah_terima_bendahara ?? ''))), ['selesai', 'approved', 'setuju'], true)
+                // Admin Pengadaan also writes this field when uploading the handover documents.
+                // That must not count as Bendahara approval before the payment stage.
+                $legacyBendaharaCompleted = in_array(strtolower(trim((string) $spj->pengadaan_step)), ['pembayaran', 'selesai'], true)
+                    && in_array(strtolower(trim((string) ($master->status_serah_terima_bendahara ?? ''))), ['selesai', 'approved', 'setuju'], true);
+                $done = $legacyBendaharaCompleted
                     || strtolower(trim((string) ($master->keterangan ?? ''))) === 'selesai'
                     || strtolower(trim((string) ($master->status_pembayaran ?? ''))) === 'selesai';
             }
             if (! $done && $identity === 'admin pengadaan' && $master) {
                 $isBeforePengurus = $pengurusOrder !== null && $step->step_order < $pengurusOrder;
+                $bastStep = $this->bastWorkflowStep($spj);
+                $isBastStep = $bastStep && (string) $bastStep->id === (string) $step->id;
                 $done = $isBeforePengurus
                     ? filled($master->no_surat_pesanan ?? null)
-                    : (filled($master->tgl_bast ?? null) || filled($master->no_ba ?? null));
+                    : ($isBastStep && (filled($master->tgl_bast ?? null) || filled($master->no_ba ?? null)));
             }
 
             if (! $done && $currentOrder !== null && $step->step_order < $currentOrder) {
@@ -672,6 +681,61 @@ class PengadaanWorkflowController extends Controller
         return back()->with('success', 'Data BAST tersimpan. Silakan lengkapi data Tukar Faktur.');
     }
 
+    public function updateBast(Request $request, Spj $spj)
+    {
+        $user = auth()->user();
+        abort_unless($user->hasRole('Super Admin') || $user->hasRole('Admin Pengadaan'), 403);
+        abort_unless(
+            filled($spj->tgl_bast) && filled($spj->no_ba) && filled($spj->no_ba_hp)
+                && filled($spj->no_ba_bp) && filled($spj->no_dpa),
+            422,
+            'Data BAST belum lengkap untuk diperbaiki.'
+        );
+
+        $data = $request->validate([
+            'tgl_bast' => ['required', 'date'],
+            'no_ba' => ['required', 'string', 'max:255'],
+            'no_ba_hp' => ['required', 'string', 'max:255'],
+            'no_ba_bp' => ['required', 'string', 'max:255'],
+        ]);
+
+        DB::transaction(function () use ($spj, $data) {
+            $lockedSpj = Spj::query()->whereKey($spj->id)->lockForUpdate()->firstOrFail();
+            $master = DB::table('master_spjs')->where('spj_id', $lockedSpj->id)->lockForUpdate()->first();
+            abort_unless($master, 422, 'Data master SPJ untuk penyedia ini tidak ditemukan.');
+
+            $fields = [
+                'tgl_bast' => 'Tanggal BAST',
+                'no_ba' => 'Nomor BA',
+                'no_ba_hp' => 'Nomor BA HP',
+                'no_ba_bp' => 'Nomor BA BP',
+            ];
+            $changes = [];
+            foreach ($fields as $field => $label) {
+                $oldValue = (string) ($lockedSpj->{$field} ?? '');
+                $newValue = (string) $data[$field];
+                if ($oldValue !== $newValue) {
+                    $changes[] = $label . ': ' . ($oldValue ?: '—') . ' → ' . $newValue;
+                }
+            }
+            if ($changes === []) {
+                throw ValidationException::withMessages(['tgl_bast' => 'Tidak ada perubahan data BAST.']);
+            }
+
+            $lockedSpj->update($data);
+            DB::table('master_spjs')->where('id', $master->id)->update($data + ['updated_at' => now()]);
+            $this->log(
+                $lockedSpj,
+                'Perbaikan data BAST',
+                $lockedSpj->pengadaan_step,
+                $lockedSpj->pengadaan_step,
+                implode('; ', $changes)
+            );
+        });
+
+        return back()->with('success', 'Data BAST berhasil diperbaiki. Tahap workflow tetap berjalan.');
+    }
+
     public function storeTukarFaktur(Request $request, Spj $spj)
     {
         $this->authorizeRole('Admin Pengadaan');
@@ -709,6 +773,52 @@ class PengadaanWorkflowController extends Controller
         return back()->with('success', 'Data Tukar Faktur tersimpan. SPJ diteruskan ke ' . $nextName . '.');
     }
 
+    public function updateTukarFaktur(Request $request, Spj $spj)
+    {
+        $user = $request->user();
+        abort_unless($user->hasRole('Super Admin') || $user->hasRole('Admin Pengadaan'), 403);
+
+        $data = $request->validate([
+            'tanggal_faktur' => ['required', 'date'],
+            'tgl_kwitansi' => ['required', 'date'],
+            'no_faktur' => ['required', 'string', 'max:255'],
+        ]);
+
+        DB::transaction(function () use ($spj, $data) {
+            $lockedSpj = Spj::query()->whereKey($spj->id)->lockForUpdate()->firstOrFail();
+            $master = DB::table('master_spjs')->where('spj_id', $lockedSpj->id)->lockForUpdate()->first();
+            abort_unless($master && $master->status_proses_tukar_faktur === 'Selesai', 422, 'Data Tukar Faktur belum selesai dan tidak dapat diperbaiki.');
+
+            $fields = [
+                'tanggal_faktur' => 'Tanggal tukar faktur',
+                'tgl_kwitansi' => 'Tanggal kwitansi',
+                'no_faktur' => 'Nomor faktur',
+            ];
+            $changes = [];
+            foreach ($fields as $field => $label) {
+                $oldValue = (string) ($master->{$field} ?? '');
+                $newValue = (string) $data[$field];
+                if ($oldValue !== $newValue) {
+                    $changes[] = $label . ': ' . ($oldValue ?: '—') . ' → ' . $newValue;
+                }
+            }
+            if ($changes === []) {
+                throw ValidationException::withMessages(['no_faktur' => 'Tidak ada perubahan data Tukar Faktur.']);
+            }
+
+            DB::table('master_spjs')->where('id', $master->id)->update($data + ['updated_at' => now()]);
+            $this->log(
+                $lockedSpj,
+                'Perbaikan Tukar Faktur',
+                $lockedSpj->pengadaan_step,
+                $lockedSpj->pengadaan_step,
+                implode('; ', $changes)
+            );
+        });
+
+        return back()->with('success', 'Data Tukar Faktur berhasil diperbaiki. Tahap workflow tetap berjalan.');
+    }
+
     public function storePenyerahanSpjAdmin(Request $request, Spj $spj)
     {
         $user = $request->user();
@@ -727,7 +837,7 @@ class PengadaanWorkflowController extends Controller
             'tanggal_penyerahan_spj' => ['required', 'date'],
             'status_serah_terima_bendahara' => ['required', 'in:Selesai,Revisi'],
             'upload_spj_1' => ['required_if:status_serah_terima_bendahara,Selesai', 'nullable', 'file', 'mimes:pdf', 'max:20480'],
-            'upload_spj_2' => ['required_if:status_serah_terima_bendahara,Selesai', 'nullable', 'file', 'mimes:pdf', 'max:20480'],
+            'upload_spj_2' => ['nullable', 'file', 'mimes:pdf', 'max:20480'],
             'catatan' => ['nullable', 'string', 'max:5000'],
         ]);
         $master = DB::table('master_spjs')->where('spj_id', $spj->id)->first();
@@ -753,14 +863,22 @@ class PengadaanWorkflowController extends Controller
         }
 
         DB::table('master_spjs')->where('id', $master->id)->update($updates);
-        $nextStep = $spj->pengadaan_workflow_step_id ? $this->currentWorkflowStep($spj) : null;
+        $handoverWorkflowStep = $spj->pengadaan_workflow_step_id ? $this->currentWorkflowStep($spj) : null;
+        $nextStep = $handoverWorkflowStep ? $this->nextWorkflowStep($handoverWorkflowStep, $spj) : null;
         $nextName = $nextStep ? $this->workflowStepName($nextStep) : 'Selesai';
-        $nextLegacyStep = $nextStep && $nextName === 'Bendahara' ? 'serah_terima_bendahara' : ($nextStep ? 'workflow' : 'selesai');
+        if ($handoverWorkflowStep
+            && strtolower(trim($this->workflowStepName($handoverWorkflowStep))) === 'admin pengadaan'
+            && Schema::hasTable('pengadaan_workflow_approvals')) {
+            DB::table('pengadaan_workflow_approvals')->updateOrInsert(
+                ['spj_id' => $spj->id, 'workflow_step_id' => $handoverWorkflowStep->id],
+                ['id' => (string) Str::uuid(), 'user_id' => auth()->id(), 'status' => 'Selesai', 'catatan' => $data['catatan'] ?? null, 'acted_at' => now(), 'updated_at' => now(), 'created_at' => now()]
+            );
+        }
         $spj->update([
-            'pengadaan_step' => $nextLegacyStep,
+            'pengadaan_step' => $nextStep ? 'workflow' : 'selesai',
             'pengadaan_workflow_step_id' => $nextStep?->id,
         ]);
-        $this->log($spj, 'Penyerahan dokumen SPJ', 'input_penyerahan_spj_admin', $nextLegacyStep, 'Dokumen lengkap. Tahap berikutnya: ' . $nextName . '.');
+        $this->log($spj, 'Penyerahan dokumen SPJ', 'input_penyerahan_spj_admin', $nextStep ? 'workflow' : 'selesai', 'Dokumen lengkap. Tahap berikutnya: ' . $nextName . '.');
 
         return back()->with('success', 'Dokumen SPJ tersimpan. SPJ diteruskan ke ' . $nextName . '.');
     }
@@ -840,7 +958,9 @@ class PengadaanWorkflowController extends Controller
             if ($this->isBendaharaReceiptStep($stageName)) {
                 $spj->update([
                     'pengadaan_step' => $approved ? 'pembayaran' : 'workflow',
-                    'pengadaan_workflow_step_id' => $approved ? null : $workflowStep->id,
+                    // Keep the workflow assignment while the same Bendahara
+                    // completes the separate payment form.
+                    'pengadaan_workflow_step_id' => $workflowStep->id,
                 ]);
                 $this->log(
                     $spj,
@@ -866,7 +986,7 @@ class PengadaanWorkflowController extends Controller
             return back()->with('success', $approved ? 'Validasi tersimpan. SPJ diteruskan ke ' . ($next ? $nextName : 'selesai') . '.' : 'SPJ dikembalikan untuk revisi pada tahap ini.');
         }
 
-        $this->authorizeStep($step);
+        $this->authorizeStep($step, $spj);
         $master = DB::table('master_spjs')->where('spj_id', $spj->id)->first();
         abort_unless($master, 422, 'Data master SPJ untuk penyedia ini tidak ditemukan.');
 
@@ -945,9 +1065,10 @@ class PengadaanWorkflowController extends Controller
             });
             // Payments are recorded in whole rupiah in the payment form.
             $nilaiTagihan = round($hargaDasar + $totalPpnUsulan);
-            $totalPajak = round($hargaDasar * (
-                (float) ($data['ppn'] ?? $master->ppn ?? 0)
-                + (float) ($data['pph21'] ?? $master->pph21 ?? 0)
+            // PPN is calculated per SPJ item, since a single SPJ can mix
+            // taxable and exempt items. The other tax rates remain form inputs.
+            $totalPajak = round($totalPpnUsulan + $hargaDasar * (
+                (float) ($data['pph21'] ?? $master->pph21 ?? 0)
                 + (float) ($data['pph22'] ?? $master->pph22 ?? 0)
                 + (float) ($data['pph23'] ?? $master->pph23 ?? 0)
                 + (float) ($data['pp05'] ?? $master->pp05 ?? 0)
@@ -978,7 +1099,7 @@ class PengadaanWorkflowController extends Controller
                 'harga_dasar' => $hargaDasar,
                 'jumlah_pajak' => $totalPajak,
                 'harga_bersih' => max(0, $nilaiTagihan - $totalPajak),
-                'ppn' => $data['ppn'] ?? $master->ppn,
+                'ppn' => $hargaDasar > 0 ? round($totalPpnUsulan / $hargaDasar * 100, 2) : 0,
                 'pph21' => $data['pph21'] ?? $master->pph21,
                 'pph22' => $data['pph22'] ?? $master->pph22,
                 'pph23' => $data['pph23'] ?? $master->pph23,
@@ -1059,6 +1180,10 @@ class PengadaanWorkflowController extends Controller
         }
         if (! $workflowStep && str_starts_with($spj->pengadaan_step, 'validasi_') && $spj->pengadaan_step !== 'validasi_barang') {
             $workflowStep = $this->legacyWorkflowStep($spj->pengadaan_step, $spj);
+        }
+        if (! $workflowStep && $spj->pengadaan_step === 'pembayaran') {
+            $workflowStep = $this->workflowStepByIdentity('bendahara', $spj)
+                ?? $this->workflowStepByIdentity('verifikasi bendahara', $spj);
         }
         $workflowAllowed = $workflowStep && $this->userCanApproveWorkflowStep($workflowStep, $spj);
         $allowed = $user->hasRole('Administrator') || $user->hasRole('Super Admin')
@@ -1377,13 +1502,25 @@ class PengadaanWorkflowController extends Controller
     {
         $workflowId = $this->pengadaanWorkflowId();
         if (! $workflowId) return [];
-        return Spj::query()->where('pengadaan_step', 'workflow')->whereNotNull('pengadaan_workflow_step_id')
-            ->whereNotExists(function ($query) use ($workflowId) {
-                $query->selectRaw('1')->from('workflow_steps as current_step')
-                    ->whereColumn('current_step.id', 'spjs.pengadaan_workflow_step_id')
-                    ->where('current_step.workflow_id', $workflowId);
-            })->get()->filter(function (Spj $spj) use ($user) {
+        return Spj::query()->whereIn('pengadaan_step', ['workflow', 'pembayaran'])
+            ->get()->filter(function (Spj $spj) use ($user, $workflowId) {
                 $step = $this->currentWorkflowStep($spj);
+                if ($spj->pengadaan_step === 'pembayaran'
+                    && (! $step || ! $this->isBendaharaReceiptStep($this->workflowStepName($step)))) {
+                    $step = $this->workflowStepByIdentity('bendahara', $spj)
+                        ?? $this->workflowStepByIdentity('verifikasi bendahara', $spj);
+                }
+                if (! $step) return false;
+
+                if ($spj->pengadaan_step === 'pembayaran') {
+                    return (string) $step->workflow_id === (string) $workflowId
+                        && $this->isBendaharaReceiptStep($this->workflowStepName($step))
+                        && $this->userCanApproveWorkflowStep($step, $spj);
+                }
+
+                $stepBelongsToWorkflow = (string) $step->workflow_id === (string) $workflowId;
+                if ($stepBelongsToWorkflow) return false;
+
                 return $step && $this->userCanApproveWorkflowStep($step, $spj);
             })->pluck('id')->all();
     }
@@ -1433,17 +1570,28 @@ class PengadaanWorkflowController extends Controller
         DB::table('master_spjs')->where('id', $masterId)->update([$statusField => $status, $noteField => $note, $dateField => now()->toDateString(), 'updated_at' => now()]);
     }
 
-    private function canProcessStep(string $step): bool
+    private function canProcessStep(string $step, ?Spj $spj = null): bool
     {
+        if ($step === 'pembayaran' && $spj) {
+            $workflowStep = $this->currentWorkflowStep($spj);
+            if ($workflowStep && $this->isBendaharaReceiptStep($this->workflowStepName($workflowStep))) {
+                return $this->userCanApproveWorkflowStep($workflowStep, $spj);
+            }
+            $bendaharaStep = $this->workflowStepByIdentity('bendahara', $spj)
+                ?? $this->workflowStepByIdentity('verifikasi bendahara', $spj);
+            if ($bendaharaStep && $this->userCanApproveWorkflowStep($bendaharaStep, $spj)) {
+                return true;
+            }
+        }
         if (in_array($step, ['validasi_ppk', 'validasi_ppbj', 'validasi_pptk', 'validasi_verifikator', 'validasi_ppk_keuangan', 'validasi_direktur', 'serah_terima_bendahara', 'verifikasi_bendahara', 'pembayaran'], true)) {
             return $this->userCanHandleStep($step);
         }
         return false;
     }
 
-    private function authorizeStep(string $step): void
+    private function authorizeStep(string $step, ?Spj $spj = null): void
     {
-        abort_unless($this->canProcessStep($step), 403, 'Akun Anda tidak memiliki kewenangan untuk tahap SPJ ini.');
+        abort_unless($this->canProcessStep($step, $spj), 403, 'Akun Anda tidak memiliki kewenangan untuk tahap SPJ ini.');
     }
 
     private function userCanHandleStep(string $step): bool

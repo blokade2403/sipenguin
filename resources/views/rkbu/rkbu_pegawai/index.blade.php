@@ -57,6 +57,17 @@
                                 @endforeach
                             </select>
                         </div>
+                        @if (auth()->user()->hasRole('Super Admin'))
+                        <div class="col-md-4 col-lg-3">
+                            <label for="pegawai-filter-pengusul" class="form-label">Nama Pengusul</label>
+                            <select id="pegawai-filter-pengusul" class="form-select" data-control="select2" data-placeholder="Semua Pengusul">
+                                <option value="">Semua Pengusul</option>
+                                @foreach ($pengusul_options as $pengusul)
+                                    <option value="{{ $pengusul->id }}">{{ $pengusul->nama }}{{ $pengusul->username ? ' · '.$pengusul->username : '' }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        @endif
                         <div class="col-md-12 col-lg-3 d-flex flex-wrap gap-2">
                             <button type="button" class="btn btn-primary" id="pegawai-apply-filter">Terapkan Filter</button>
                             <button type="button" class="btn btn-light" id="pegawai-reset-filter">Reset</button>
@@ -71,7 +82,6 @@
         </div>
     </div>
 
-    @include('components.partials.calender')
     @push('scripts')
         <script>
             (() => {
@@ -99,11 +109,12 @@
                     data.sumber_dana_id = document.getElementById('pegawai-filter-sumber-dana').value;
                     data.sub_kategori_rkbu_id = document.getElementById('pegawai-filter-subkategori').value;
                     data.approval_status = document.getElementById('pegawai-filter-status').value;
+                    data.pengusul_id = document.getElementById('pegawai-filter-pengusul')?.value || '';
                 });
                 table.on('draw.dt', refreshSelection);
                 document.getElementById('pegawai-apply-filter').addEventListener('click', () => table.DataTable().ajax.reload());
                 document.getElementById('pegawai-reset-filter').addEventListener('click', () => {
-                    ['pegawai-filter-sumber-dana', 'pegawai-filter-subkategori', 'pegawai-filter-status']
+                    ['pegawai-filter-sumber-dana', 'pegawai-filter-subkategori', 'pegawai-filter-status', 'pegawai-filter-pengusul']
                         .forEach((id) => { document.getElementById(id).value = ''; });
                     $('#pegawai-filter-subkategori').trigger('change');
                     table.DataTable().ajax.reload();

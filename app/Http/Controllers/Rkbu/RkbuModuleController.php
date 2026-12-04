@@ -176,6 +176,7 @@ class RkbuModuleController extends Controller
                 'sub_kategori_rkbu' => $subcategories,
                 'sumber_dana' => SumberDana::all(),
                 'approval_statuses' => RkbuListFilters::APPROVAL_STATUSES,
+                'pengusul_options' => auth()->user()->hasRole('Super Admin') ? RkbuListFilters::availablePengusuls('detailPegawai') : collect(),
             ]);
         }
 
@@ -261,7 +262,8 @@ class RkbuModuleController extends Controller
         abort_if(! $category || ! $categoryType, 422, 'Kategori RKBU tidak lengkap.');
 
         $record = DB::transaction(function () use ($request, $config, $subcategory, $category, $categoryType) {
-            $sumberDana = SumberDana::query()->firstOrFail();
+            // $sumberDana = SumberDana::query()->firstOrFail();
+            $sumberDana = SumberDana::where('nama_sumber_dana', 'BLUD')->firstOrFail();
             $tahunAnggaranId = Session::get('tahun_anggaran_id');
             $unitId = Session::get('unit_id');
 

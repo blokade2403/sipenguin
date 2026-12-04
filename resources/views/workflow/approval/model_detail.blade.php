@@ -125,8 +125,9 @@
                                 <div class="form-text">Pilihan mengikuti jenis kategori RKBU.</div>
                             </div>
                             <div class="col-md-6">
-                                <label for="edit_created_by" class="form-label required">Nama Pengusul (Hirarki Unit)</label>
+                                <label for="edit_created_by" class="form-label required">Nama Pengusul</label>
                                 <select id="edit_created_by" class="form-select" required><option value="">Pilih pengusul aktif</option></select>
+                                <div id="edit-created-by-help" class="form-text" style="display: none;">Super Admin dapat memilih semua akun aktif dengan role Operator.</div>
                             </div>
                         </div>
                         <div id="rkbu-header-locked-notice" class="alert alert-warning py-2 mb-4" style="display: none;">

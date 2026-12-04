@@ -424,7 +424,7 @@ class UsulanBelanjaWorkflowService
                     'volume' => $initialVolume,
                     'ppn' => $detail->ppn,
                 ]);
-                $this->recordItemHistory($usulan, $user, 'ditambahkan', null, $createdItem->only(['rkbu_id', 'detail_type', 'detail_id', 'spesifikasi', 'harga_satuan', 'volume', 'ppn']));
+                $this->recordItemHistory($usulan, $user, 'ditambahkan', null, ['item_id' => $createdItem->id] + $createdItem->only(['rkbu_id', 'detail_type', 'detail_id', 'spesifikasi', 'harga_satuan', 'volume', 'ppn']));
                 $added++;
             }
 
@@ -522,7 +522,7 @@ class UsulanBelanjaWorkflowService
                     ]);
                 }
 
-                $before = $item->only(['rkbu_id', 'detail_type', 'detail_id', 'spesifikasi', 'harga_satuan', 'volume', 'ppn']);
+                $before = ['item_id' => $item->id] + $item->only(['rkbu_id', 'detail_type', 'detail_id', 'spesifikasi', 'harga_satuan', 'volume', 'ppn']);
                 $item->update([
                     'harga_satuan' => $values['harga_satuan'],
                     'volume' => $values['volume'],
@@ -530,7 +530,7 @@ class UsulanBelanjaWorkflowService
                     'spesifikasi' => $values['spesifikasi'] ?? '',
                 ]);
                 $item->refresh();
-                $after = $item->only(['rkbu_id', 'detail_type', 'detail_id', 'spesifikasi', 'harga_satuan', 'volume', 'ppn']);
+                $after = ['item_id' => $item->id] + $item->only(['rkbu_id', 'detail_type', 'detail_id', 'spesifikasi', 'harga_satuan', 'volume', 'ppn']);
                 if ($before !== $after) {
                     $this->recordItemHistory($usulan, $user, 'diubah', $before, $after);
                 }
@@ -591,7 +591,7 @@ class UsulanBelanjaWorkflowService
                 ->whereKey($item->id)
                 ->where('usulan_belanja_id', $usulan->id)
                 ->firstOrFail();
-            $before = $item->only(['rkbu_id', 'detail_type', 'detail_id', 'spesifikasi', 'harga_satuan', 'volume', 'ppn']);
+            $before = ['item_id' => $item->id] + $item->only(['rkbu_id', 'detail_type', 'detail_id', 'spesifikasi', 'harga_satuan', 'volume', 'ppn']);
             $this->recordItemHistory($usulan, $user, 'dihapus', $before, null);
             $item->delete();
         }, 3);

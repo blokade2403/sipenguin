@@ -52,6 +52,17 @@
                                 @endforeach
                             </select>
                         </div>
+                        @if (auth()->user()->hasRole('Super Admin'))
+                        <div class="col-md-4 col-lg-3">
+                            <label for="barjas-filter-pengusul" class="form-label">Nama Pengusul</label>
+                            <select id="barjas-filter-pengusul" class="form-select" data-control="select2" data-placeholder="Semua Pengusul">
+                                <option value="">Semua Pengusul</option>
+                                @foreach ($pengusul_options as $pengusul)
+                                    <option value="{{ $pengusul->id }}">{{ $pengusul->nama }}{{ $pengusul->username ? ' · '.$pengusul->username : '' }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        @endif
                         <div class="col-md-12 col-lg-3 d-flex flex-wrap gap-2">
                             <button type="button" class="btn btn-primary" id="barjas-apply-filter">Terapkan Filter</button>
                             <button type="button" class="btn btn-light" id="barjas-reset-filter">Reset</button>
@@ -70,13 +81,13 @@
         </div>
     </div>
     @include('rkbu.rkbu_barjas.modal_show')
-    @include('components.partials.calender')
     @push('scripts')
         <script>
             $('#rkbubarjas-table').on('preXhr.dt', function (event, settings, data) {
                 data.sumber_dana_id = $('#barjas-filter-sumber-dana').val();
                 data.sub_kategori_rkbu_id = $('#barjas-filter-subkategori').val();
                 data.approval_status = $('#barjas-filter-status').val();
+                data.pengusul_id = $('#barjas-filter-pengusul').val();
             });
 
             $('#barjas-apply-filter').on('click', function () {
@@ -84,7 +95,7 @@
             });
 
             $('#barjas-reset-filter').on('click', function () {
-                $('#barjas-filter-sumber-dana, #barjas-filter-subkategori, #barjas-filter-status').val('').trigger('change');
+                $('#barjas-filter-sumber-dana, #barjas-filter-subkategori, #barjas-filter-status, #barjas-filter-pengusul').val('').trigger('change');
                 $('#rkbubarjas-table').DataTable().ajax.reload();
             });
         </script>

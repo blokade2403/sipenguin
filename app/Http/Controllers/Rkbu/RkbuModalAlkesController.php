@@ -20,6 +20,7 @@ use App\Models\MasterBackend\SettingUser\Position;
 use App\Models\MasterBackend\SettingUser\PositionAssignment;
 use App\Models\Rkbu\Rkbu;
 use App\Models\Rkbu\RkbuDetailModalAlkes;
+use App\Models\MasterBackend\UserProfil\User;
 use App\Services\Workflow\WorkflowApprovalService;
 use App\Support\Rkbu\RkbuListFilters;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -60,6 +61,7 @@ class RkbuModalAlkesController extends Controller
             'sub_kategori_rkbu'     => RkbuListFilters::availableSubcategories($this->subKategoriOptions(), 'detailModalAlkes'),
             'ppn'                   => $ppn,
             'approval_statuses'     => RkbuListFilters::APPROVAL_STATUSES,
+            'pengusul_options'      => auth()->user()->hasRole('Super Admin') ? RkbuListFilters::availablePengusuls('detailModalAlkes') : collect(),
         ]);
     }
 
@@ -104,15 +106,7 @@ class RkbuModalAlkesController extends Controller
             'nama_barang'          => 'required',
             'volume_1'             => 'required|numeric|min:1',
             'harga_satuan'         => 'required',
-            'latar_belakang' => 'required|string',
-            'pembahasan_analisis' => 'required|string',
-            'maksud_tujuan' => 'required|string',
-            'target_sasaran' => 'required|string',
-            'standar_kebutuhan' => 'required|integer|min:0',
-            'eksisting' => 'required|integer|min:0',
-            'kondisi_baik' => 'required|integer|min:0',
-            'kondisi_rusak_berat' => 'required|integer|min:0',
-            'user_pengguna' => 'required|string',
+            ...$this->analysisRules(),
 
             'upload_file_1' => 'nullable|file|mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx|max:5120',
             'upload_file_2' => 'nullable|file|mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx|max:5120',
@@ -131,7 +125,8 @@ class RkbuModalAlkesController extends Controller
             );
             $tahunAnggaranId = Session::get('tahun_anggaran_id');
             $unitId = Session::get('unit_id');
-            $sumberDana = SumberDana::firstOrFail();
+            // $sumberDana = SumberDana::firstOrFail();
+            $sumberDana = SumberDana::where('nama_sumber_dana', 'BLUD')->firstOrFail();
             $jenisBelanja = JenisBelanja::where(
                 'nama_jenis_belanja',
                 'LIKE',
@@ -144,7 +139,8 @@ class RkbuModalAlkesController extends Controller
                 'nomor_rkbu' => $this->generateNomorRkbu(),
                 'tahun_anggaran_id' => $tahunAnggaranId,
                 'unit_id' => $unitId,
-                'sumber_dana_id' => null,
+                // 'sumber_dana_id' => null,
+                'sumber_dana_id' => $sumberDana->id_sumber_dana,
                 'jenis_belanja_id' => $jenisBelanja->id_jenis_belanja,
                 'jenis_kategori_rkbu_id'
                 => $kategori->id_jenis_kategori_rkbu,
@@ -263,6 +259,9 @@ class RkbuModalAlkesController extends Controller
             'rkbu.subKegiatan',
             'rkbu.sumberDana'
         ])->findOrFail($id);
+        $pengusulUsers = auth()->user()->hasRole('Super Admin')
+            ? User::query()->where(fn($query) => $query->where('status_user', 'aktif')->orWhere('id', $barjas->rkbu->created_by))->orderBy('nama')->get(['id', 'nama', 'username'])
+            : collect();
 
         $programs = collect();
 
@@ -280,7 +279,8 @@ class RkbuModalAlkesController extends Controller
                 'uraian_satu',
                 'uraian_dua',
                 'sub_kategori_rkbu',
-                'ppn'
+                'ppn',
+                'pengusulUsers'
             ),
             ['routePrefix'           => 'rkbu.modal_alkes',]
         );
@@ -290,19 +290,16 @@ class RkbuModalAlkesController extends Controller
     {
         $detail = RkbuDetailModalAlkes::findOrFail($id);
         $validator = validator($detail->only([
-            'latar_belakang', 'pembahasan_analisis', 'maksud_tujuan', 'target_sasaran',
-            'standar_kebutuhan', 'eksisting', 'kondisi_baik', 'kondisi_rusak_berat', 'user_pengguna',
-        ]), [
-            'latar_belakang' => 'required|string',
-            'pembahasan_analisis' => 'required|string',
-            'maksud_tujuan' => 'required|string',
-            'target_sasaran' => 'required|string',
-            'standar_kebutuhan' => 'required|integer|min:0',
-            'eksisting' => 'required|integer|min:0',
-            'kondisi_baik' => 'required|integer|min:0',
-            'kondisi_rusak_berat' => 'required|integer|min:0',
-            'user_pengguna' => 'required|string',
-        ]);
+            'latar_belakang',
+            'pembahasan_analisis',
+            'maksud_tujuan',
+            'target_sasaran',
+            'standar_kebutuhan',
+            'eksisting',
+            'kondisi_baik',
+            'kondisi_rusak_berat',
+            'user_pengguna',
+        ]), $this->analysisRules());
         if ($validator->fails()) {
             return response()->json(['success' => false, 'message' => 'Wajib untuk Input Analisa Kebutuhan RKBU'], 422);
         }
@@ -336,10 +333,17 @@ class RkbuModalAlkesController extends Controller
                 continue;
             }
 
-            $hasIncompleteAnalysis = collect($details[$id]->only([
-                'latar_belakang', 'pembahasan_analisis', 'maksud_tujuan', 'target_sasaran',
-                'standar_kebutuhan', 'eksisting', 'kondisi_baik', 'kondisi_rusak_berat', 'user_pengguna',
-            ]))->contains(fn ($value) => $value === null || $value === '');
+            $hasIncompleteAnalysis = ! auth()->user()->hasRole('Super Admin') && collect($details[$id]->only([
+                'latar_belakang',
+                'pembahasan_analisis',
+                'maksud_tujuan',
+                'target_sasaran',
+                'standar_kebutuhan',
+                'eksisting',
+                'kondisi_baik',
+                'kondisi_rusak_berat',
+                'user_pengguna',
+            ]))->contains(fn($value) => $value === null || $value === '');
             if ($hasIncompleteAnalysis) {
                 $results[] = ['id' => $id, 'success' => false, 'message' => 'Wajib untuk Input Analisa Kebutuhan RKBU'];
                 continue;
@@ -383,15 +387,7 @@ class RkbuModalAlkesController extends Controller
                 'nama_barang'   => 'required',
                 'volume_1'      => 'required|numeric|min:1',
                 'volume_2'      => 'nullable|numeric|min:1',
-                'latar_belakang' => 'required|string',
-                'pembahasan_analisis' => 'required|string',
-                'maksud_tujuan' => 'required|string',
-                'target_sasaran' => 'required|string',
-                'standar_kebutuhan' => 'required|integer|min:0',
-                'eksisting' => 'required|integer|min:0',
-                'kondisi_baik' => 'required|integer|min:0',
-                'kondisi_rusak_berat' => 'required|integer|min:0',
-                'user_pengguna' => 'required|string',
+                ...$this->analysisRules(),
 
                 'upload_file_1' => 'nullable|mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx|max:5120',
                 'upload_file_2' => 'nullable|mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx|max:5120',
@@ -399,6 +395,10 @@ class RkbuModalAlkesController extends Controller
                 'upload_file_4' => 'nullable|mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx|max:5120',
                 'upload_file_5' => 'nullable|mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx|max:5120',
             ]);
+
+            $newCreatorId = auth()->user()->hasRole('Super Admin')
+                ? $request->validate(['created_by' => ['required', 'uuid', Rule::exists('users', 'id')]])['created_by']
+                : null;
 
             $subKategori = $this->subKategoriOptions()->with('kategori')
                 ->findOrFail($request->sub_kategori_rkbu_id);
@@ -487,10 +487,12 @@ class RkbuModalAlkesController extends Controller
 
             ]);
 
-            $detail->rkbu->update([
+            $rkbuValues = [
                 'jenis_kategori_rkbu_id' => $subKategori->kategori->id_jenis_kategori_rkbu,
                 'sub_kategori_rkbu_id' => $subKategori->id_sub_kategori_rkbu,
-            ]);
+            ];
+            if ($newCreatorId) $rkbuValues['created_by'] = $newCreatorId;
+            $detail->rkbu->update($rkbuValues);
 
             if (
                 auth()->user()
@@ -600,7 +602,7 @@ class RkbuModalAlkesController extends Controller
             ->where('user_id', $user->id)
             ->where('is_active', true)
             ->whereDate('tanggal_mulai', '<=', today())
-            ->where(fn ($query) => $query->whereNull('tanggal_selesai')->orWhereDate('tanggal_selesai', '>=', today()))
+            ->where(fn($query) => $query->whereNull('tanggal_selesai')->orWhereDate('tanggal_selesai', '>=', today()))
             ->orderByDesc('tanggal_mulai')
             ->orderByDesc('created_at')
             ->first() : null;
@@ -613,8 +615,8 @@ class RkbuModalAlkesController extends Controller
             $position = $position->parent_id ? Position::find($position->parent_id) : null;
         }
 
-        $findPosition = fn (array $terms) => collect($chain)->first(
-            fn ($item) => Str::contains(Str::lower((string) $item->level_jabatan), $terms)
+        $findPosition = fn(array $terms) => collect($chain)->first(
+            fn($item) => Str::contains(Str::lower((string) $item->level_jabatan), $terms)
         );
         $ksp = $findPosition(['ksp', 'ka.ins']);
         $kabid = $findPosition(['kabid', 'kabag']);
@@ -626,8 +628,8 @@ class RkbuModalAlkesController extends Controller
                 ->where('position_id', $position->id)
                 ->where('is_active', true)
                 ->whereDate('tanggal_mulai', '<=', today())
-                ->where(fn ($query) => $query->whereNull('tanggal_selesai')->orWhereDate('tanggal_selesai', '>=', today()))
-                ->whereHas('user', fn ($query) => $query->where('status_user', 'aktif'))
+                ->where(fn($query) => $query->whereNull('tanggal_selesai')->orWhereDate('tanggal_selesai', '>=', today()))
+                ->whereHas('user', fn($query) => $query->where('status_user', 'aktif'))
                 ->orderByDesc('tanggal_mulai')
                 ->orderByDesc('created_at')
                 ->first()?->user;
@@ -687,9 +689,25 @@ class RkbuModalAlkesController extends Controller
         return "RKBU-{$tahun}-{$urut}";
     }
 
+    private function analysisRules(): array
+    {
+        $required = auth()->user()->hasRole('Super Admin') ? 'nullable' : 'required';
+
+        return [
+            'latar_belakang' => $required . '|string',
+            'pembahasan_analisis' => $required . '|string',
+            'maksud_tujuan' => $required . '|string',
+            'target_sasaran' => $required . '|string',
+            'standar_kebutuhan' => $required . '|integer|min:0',
+            'eksisting' => $required . '|integer|min:0',
+            'kondisi_baik' => $required . '|integer|min:0',
+            'kondisi_rusak_berat' => $required . '|integer|min:0',
+            'user_pengguna' => $required . '|string',
+        ];
+    }
+
     private function subKategoriOptions()
     {
         return SubKategoriRkbu::query()->forJenisKategori('Modal Alat Kesehatan');
     }
 }
-

@@ -15,6 +15,7 @@ use App\Models\MasterBackend\SettingRkbu\SubKegiatan;
 use App\Models\MasterBackend\SettingRkbu\SumberDana;
 use App\Models\Rkbu\Rkbu;
 use App\Models\Rkbu\RkbuDetailPersediaan;
+use App\Models\MasterBackend\UserProfil\User;
 use App\Services\Workflow\WorkflowApprovalService;
 use App\Support\Rkbu\RkbuListFilters;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -56,6 +57,7 @@ class RkbuPersediaanController extends Controller
             'sub_kategori_rkbu'     => RkbuListFilters::availableSubcategories($this->subKategoriOptions(), 'detailPersediaan'),
             'ppn'                   => $ppn,
             'approval_statuses'     => RkbuListFilters::APPROVAL_STATUSES,
+            'pengusul_options'      => auth()->user()->hasRole('Super Admin') ? RkbuListFilters::availablePengusuls('detailPersediaan') : collect(),
         ]);
     }
 
@@ -98,7 +100,7 @@ class RkbuPersediaanController extends Controller
             return back()->withErrors(['file' => 'File tidak memiliki baris data.']);
         }
 
-        $headers = collect($rows->first())->map(fn ($value) => trim((string) $value))->all();
+        $headers = collect($rows->first())->map(fn($value) => trim((string) $value))->all();
         $required = ['kode_sub_kategori_rkbu', 'nama_barang', 'stok', 'harga_satuan'];
         if (array_diff($required, $headers)) {
             return back()->withErrors(['file' => 'Kolom wajib tidak lengkap. Unduh dan gunakan template yang disediakan.']);
@@ -117,12 +119,16 @@ class RkbuPersediaanController extends Controller
         foreach ($rows->skip(1) as $index => $row) {
             $values = [];
             foreach ($map as $header => $column) $values[$header] = $row[$column] ?? null;
-            if (collect($values)->filter(fn ($value) => $value !== null && trim((string) $value) !== '')->isEmpty()) continue;
+            if (collect($values)->filter(fn($value) => $value !== null && trim((string) $value) !== '')->isEmpty()) continue;
             $line = $index + 2;
             $subcategory = $subKategoriMap->get(trim((string) ($values['kode_sub_kategori_rkbu'] ?? '')));
-            if (!$subcategory) { $errors[] = "Baris {$line}: kode subkategori tidak ditemukan."; continue; }
+            if (!$subcategory) {
+                $errors[] = "Baris {$line}: kode subkategori tidak ditemukan.";
+                continue;
+            }
             if (trim((string) ($values['nama_barang'] ?? '')) === '' || !is_numeric($values['stok'] ?? null) || (int) $values['stok'] < 0 || !is_numeric($values['harga_satuan'] ?? null) || (float) $values['harga_satuan'] < 0) {
-                $errors[] = "Baris {$line}: nama_barang, stok, dan harga_satuan harus diisi dengan nilai yang valid."; continue;
+                $errors[] = "Baris {$line}: nama_barang, stok, dan harga_satuan harus diisi dengan nilai yang valid.";
+                continue;
             }
             foreach (['rata_rata_pemakaian', 'pengadaan_sebelumnya', 'kebutuhan_per_bulan', 'buffer'] as $number) {
                 if (isset($values[$number]) && $values[$number] !== '' && (!is_numeric($values[$number]) || (int) $values[$number] < 0)) $errors[] = "Baris {$line}: {$number} harus bilangan bulat >= 0.";
@@ -138,19 +144,30 @@ class RkbuPersediaanController extends Controller
             foreach ($accepted as [$row, $subcategory]) {
                 $kategori = KategoriRkbu::findOrFail($subcategory->id_kategori_rkbu);
                 $rkbu = Rkbu::create([
-                    'nomor_rkbu' => $this->generateNomorRkbu(), 'tahun_anggaran_id' => Session::get('tahun_anggaran_id'),
-                    'unit_id' => Session::get('unit_id'), 'sumber_dana_id' => $sumberDanaBlud->id_sumber_dana,
-                    'jenis_belanja_id' => $jenisBelanja->id_jenis_belanja, 'jenis_kategori_rkbu_id' => $kategori->id_jenis_kategori_rkbu,
-                    'sub_kategori_rkbu_id' => $subcategory->id_sub_kategori_rkbu, 'created_by' => auth()->id(), 'status' => 'draft',
+                    'nomor_rkbu' => $this->generateNomorRkbu(),
+                    'tahun_anggaran_id' => Session::get('tahun_anggaran_id'),
+                    'unit_id' => Session::get('unit_id'),
+                    'sumber_dana_id' => $sumberDanaBlud->id_sumber_dana,
+                    'jenis_belanja_id' => $jenisBelanja->id_jenis_belanja,
+                    'jenis_kategori_rkbu_id' => $kategori->id_jenis_kategori_rkbu,
+                    'sub_kategori_rkbu_id' => $subcategory->id_sub_kategori_rkbu,
+                    'created_by' => auth()->id(),
+                    'status' => 'draft',
                 ]);
                 $data = [
-                    'sub_kategori_rkbu_id' => $subcategory->id_sub_kategori_rkbu, 'nama_barang' => trim($row['nama_barang']),
-                    'spesifikasi' => $row['spesifikasi'] ?: null, 'satuan_1' => $row['satuan_1'] ?: null,
-                    'stok' => (int) $row['stok'], 'rata_rata_pemakaian' => $row['rata_rata_pemakaian'] ?: 0,
-                    'pengadaan_sebelumnya' => $row['pengadaan_sebelumnya'] ?: 0, 'kebutuhan_per_bulan' => $row['kebutuhan_per_bulan'] ?: 0,
-                    'buffer' => $row['buffer'] ?: 0, 'harga_satuan' => (float) $row['harga_satuan'],
+                    'sub_kategori_rkbu_id' => $subcategory->id_sub_kategori_rkbu,
+                    'nama_barang' => trim($row['nama_barang']),
+                    'spesifikasi' => $row['spesifikasi'] ?: null,
+                    'satuan_1' => $row['satuan_1'] ?: null,
+                    'stok' => (int) $row['stok'],
+                    'rata_rata_pemakaian' => $row['rata_rata_pemakaian'] ?: 0,
+                    'pengadaan_sebelumnya' => $row['pengadaan_sebelumnya'] ?: 0,
+                    'kebutuhan_per_bulan' => $row['kebutuhan_per_bulan'] ?: 0,
+                    'buffer' => $row['buffer'] ?: 0,
+                    'harga_satuan' => (float) $row['harga_satuan'],
                     'rating' => in_array((string) ($row['rating'] ?? ''), ['1', '2', '3'], true) ? $row['rating'] : null,
-                    'penempatan' => $row['penempatan'] ?: null, 'link_ekatalog' => $row['link_ekatalog'] ?: null,
+                    'penempatan' => $row['penempatan'] ?: null,
+                    'link_ekatalog' => $row['link_ekatalog'] ?: null,
                 ];
                 $ppn = in_array(strtolower((string) ($row['is_ppn'] ?? '0')), ['1', 'ya', 'yes', 'true'], true) ? (float) $ppnAktif->ppn : 0;
                 RkbuDetailPersediaan::create(array_merge($this->detailValues($data, $ppn), ['rkbu_id' => $rkbu->id, 'status_komponen' => 'draft']));
@@ -196,13 +213,15 @@ class RkbuPersediaanController extends Controller
             $subKegiatan = $this->selectedSubKegiatan($request);
             $sumberDanaId = $subKegiatan?->id_sumber_dana
                 ?? SumberDana::query()->firstOrFail()->id_sumber_dana;
+            $sumberDana = SumberDana::where('nama_sumber_dana', 'BLUD')->firstOrFail();
             $ppn = $this->ppnForRequest($request);
 
             $rkbu = Rkbu::create([
                 'nomor_rkbu' => $this->generateNomorRkbu(),
                 'tahun_anggaran_id' => Session::get('tahun_anggaran_id'),
                 'unit_id' => Session::get('unit_id'),
-                'sumber_dana_id' => null,
+                // 'sumber_dana_id' => null,
+                'sumber_dana_id' => $sumberDana->id_sumber_dana,
                 'jenis_belanja_id' => $jenisBelanja->id_jenis_belanja,
                 'jenis_kategori_rkbu_id' => $kategori->id_jenis_kategori_rkbu,
                 'sub_kategori_rkbu_id' => $subKategori->id_sub_kategori_rkbu,
@@ -236,6 +255,9 @@ class RkbuPersediaanController extends Controller
             'rkbu.subKegiatan.kegiatan',
             'rkbu.sumberDana',
         ])->findOrFail($id);
+        $pengusulUsers = auth()->user()->hasRole('Super Admin')
+            ? User::query()->where(fn($query) => $query->where('status_user', 'aktif')->orWhere('id', $persediaan->rkbu->created_by))->orderBy('nama')->get(['id', 'nama', 'username'])
+            : collect();
         $tahunAnggaran = (int) preg_replace('/[^0-9]/', '', (string) session('tahun_anggaran'));
 
         return view('rkbu.rkbu_persediaan.edit', [
@@ -248,6 +270,7 @@ class RkbuPersediaanController extends Controller
             'angka_kurang_1' => $tahunAnggaran - 1,
             'angka_tahun' => $tahunAnggaran,
             'routePrefix' => 'rkbu.persediaan',
+            'pengusulUsers' => $pengusulUsers,
         ]);
     }
 
@@ -307,8 +330,11 @@ class RkbuPersediaanController extends Controller
         $validated = $this->validateForm($request);
         $detail = RkbuDetailPersediaan::with('rkbu')
             ->findOrFail($id);
+        $newCreatorId = auth()->user()->hasRole('Super Admin')
+            ? $request->validate(['created_by' => ['required', 'uuid', Rule::exists('users', 'id')]])['created_by']
+            : null;
 
-        DB::transaction(function () use ($request, $validated, $detail) {
+        DB::transaction(function () use ($request, $validated, $detail, $newCreatorId) {
             $subKategori = $this->subKategoriOptions()->findOrFail($validated['sub_kategori_rkbu_id']);
             $kategori = KategoriRkbu::findOrFail($subKategori->id_kategori_rkbu);
             $subKegiatan = $this->selectedSubKegiatan($request);
@@ -332,6 +358,7 @@ class RkbuPersediaanController extends Controller
             ) {
                 $detail->rkbu->sub_kegiatan_id = null;
             }
+            if ($newCreatorId) $detail->rkbu->created_by = $newCreatorId;
 
             $detail->rkbu->save();
         });
@@ -382,7 +409,7 @@ class RkbuPersediaanController extends Controller
     private function authorizeBulkImport(): void
     {
         $user = auth()->user();
-        $allowed = $user && ($user->roles->contains(fn ($role) => in_array(strtolower(trim($role->nama_role)), ['administrator', 'super admin'], true))
+        $allowed = $user && ($user->roles->contains(fn($role) => in_array(strtolower(trim($role->nama_role)), ['administrator', 'super admin'], true))
             || ($user->status_edit === 'aktif' && $user->roles->contains('nama_role', 'Operator')));
         abort_unless($allowed, 403);
     }

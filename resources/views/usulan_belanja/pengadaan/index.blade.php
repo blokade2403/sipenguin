@@ -3,7 +3,13 @@
 @section('title', 'Alur Pengadaan')
 @section('content')
 
-<div class="card">
+<style>
+    #kt_post { justify-content: flex-start !important; align-items: flex-start !important; }
+    #kt_content_container { align-self: flex-start !important; margin-top: 0 !important; padding-top: 0 !important; }
+    .pengadaan-inbox-card { margin-top: 0 !important; }
+</style>
+
+<div class="card pengadaan-inbox-card">
     <div class="card-header">
         <h3 class="card-title">Alur Pengadaan SPJ</h3>
         @if(auth()->user()->hasRole('Administrator') || auth()->user()->hasRole('Super Admin'))

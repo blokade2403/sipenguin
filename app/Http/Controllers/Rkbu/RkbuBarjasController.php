@@ -64,6 +64,7 @@ class RkbuBarjasController extends Controller
             'sub_kategori_rkbu'     => RkbuListFilters::availableSubcategories($this->subKategoriOptions(), 'detailBarjas'),
             'ppn'                   => $ppn,
             'approval_statuses'     => RkbuListFilters::APPROVAL_STATUSES,
+            'pengusul_options'      => auth()->user()->hasRole('Super Admin') ? RkbuListFilters::availablePengusuls('detailBarjas') : collect(),
         ]);
     }
 
@@ -126,7 +127,7 @@ class RkbuBarjasController extends Controller
             );
             $tahunAnggaranId = Session::get('tahun_anggaran_id');
             $unitId = Session::get('unit_id');
-            $sumberDana = SumberDana::firstOrFail();
+            $sumberDana = SumberDana::where('nama_sumber_dana', 'BLUD')->firstOrFail();
             $jenisBelanja = JenisBelanja::where(
                 'nama_jenis_belanja',
                 'LIKE',
@@ -139,7 +140,7 @@ class RkbuBarjasController extends Controller
                 'nomor_rkbu' => $this->generateNomorRkbu(),
                 'tahun_anggaran_id' => $tahunAnggaranId,
                 'unit_id' => $unitId,
-                'sumber_dana_id' => null,
+                'sumber_dana_id' => $sumberDana->id_sumber_dana,
                 'jenis_belanja_id' => $jenisBelanja->id_jenis_belanja,
                 'jenis_kategori_rkbu_id'
                 => $kategori->id_jenis_kategori_rkbu,
@@ -249,6 +250,9 @@ class RkbuBarjasController extends Controller
             'rkbu.subKegiatan',
             'rkbu.sumberDana'
         ])->findOrFail($id);
+        $pengusulUsers = auth()->user()->hasRole('Super Admin')
+            ? User::query()->where(fn($query) => $query->where('status_user', 'aktif')->orWhere('id', $barjas->rkbu->created_by))->orderBy('nama')->get(['id', 'nama', 'username'])
+            : collect();
 
         $programs = collect();
 
@@ -266,7 +270,8 @@ class RkbuBarjasController extends Controller
                 'uraian_satu',
                 'uraian_dua',
                 'sub_kategori_rkbu',
-                'ppn'
+                'ppn',
+                'pengusulUsers'
             ),
             ['routePrefix'           => 'rkbu.barjas',]
         );
@@ -353,6 +358,10 @@ class RkbuBarjasController extends Controller
                 'upload_file_5' => 'nullable|mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx|max:5120',
             ]);
 
+            $newCreatorId = auth()->user()->hasRole('Super Admin')
+                ? $request->validate(['created_by' => ['required', 'uuid', Rule::exists('users', 'id')]])['created_by']
+                : null;
+
             $subKategori = $this->subKategoriOptions()->with('kategori')
                 ->findOrFail($request->sub_kategori_rkbu_id);
 
@@ -435,10 +444,12 @@ class RkbuBarjasController extends Controller
 
             ]);
 
-            $detail->rkbu->update([
+            $rkbuValues = [
                 'jenis_kategori_rkbu_id' => $subKategori->kategori->id_jenis_kategori_rkbu,
                 'sub_kategori_rkbu_id' => $subKategori->id_sub_kategori_rkbu,
-            ]);
+            ];
+            if ($newCreatorId) $rkbuValues['created_by'] = $newCreatorId;
+            $detail->rkbu->update($rkbuValues);
 
             if (
                 auth()->user()

@@ -7,6 +7,7 @@
                 method="post" enctype="multipart/form-data">
                 @csrf
                 @method('PUT')
+                @include('rkbu.partials.pengusul_field', ['rkbu' => $persediaan->rkbu])
 
                 <div class="card mb-10">
                     <div class="card-header">

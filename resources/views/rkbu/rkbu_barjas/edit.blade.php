@@ -92,6 +92,7 @@
                                 enctype="multipart/form-data">
                                 @csrf
                                 @method('PUT')
+                                @include('rkbu.partials.pengusul_field', ['rkbu' => $barjas->rkbu])
                                 <div
                                     class="notice d-flex bg-light-primary rounded border-primary border border-dashed p-6 mb-6">
                                     <div class="w-100">

@@ -61,6 +61,17 @@
                                 @endforeach
                             </select>
                         </div>
+                        @if (auth()->user()->hasRole('Super Admin'))
+                        <div class="col-md-4 col-lg-3">
+                            <label for="modal-filter-pengusul" class="form-label">Nama Pengusul</label>
+                            <select id="modal-filter-pengusul" class="form-select" data-control="select2" data-placeholder="Semua Pengusul">
+                                <option value="">Semua Pengusul</option>
+                                @foreach ($pengusul_options as $pengusul)
+                                    <option value="{{ $pengusul->id }}">{{ $pengusul->nama }}{{ $pengusul->username ? ' · '.$pengusul->username : '' }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        @endif
                         <div class="col-md-12 col-lg-3 d-flex flex-wrap gap-2">
                             <button type="button" class="btn btn-primary" id="modal-apply-filter">Terapkan Filter</button>
                             <button type="button" class="btn btn-light" id="modal-reset-filter">Reset</button>
@@ -79,13 +90,13 @@
         </div>
     </div>
     @include('rkbu.rkbu_modal.modal_show')
-    @include('components.partials.calender')
     @push('scripts')
         <script>
             $('#rkbumodalkantor-table').on('preXhr.dt', function (event, settings, data) {
                 data.sumber_dana_id = $('#modal-filter-sumber-dana').val();
                 data.sub_kategori_rkbu_id = $('#modal-filter-subkategori').val();
                 data.approval_status = $('#modal-filter-status').val();
+                data.pengusul_id = $('#modal-filter-pengusul').val();
             });
 
             $('#modal-apply-filter').on('click', function () {
@@ -93,7 +104,7 @@
             });
 
             $('#modal-reset-filter').on('click', function () {
-                $('#modal-filter-sumber-dana, #modal-filter-subkategori, #modal-filter-status').val('').trigger('change');
+                $('#modal-filter-sumber-dana, #modal-filter-subkategori, #modal-filter-status, #modal-filter-pengusul').val('').trigger('change');
                 $('#rkbumodalkantor-table').DataTable().ajax.reload();
             });
         </script>

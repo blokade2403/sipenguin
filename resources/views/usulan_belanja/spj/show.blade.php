@@ -243,6 +243,69 @@
                     </div>
                 </div>
             </div>
+            @if ($isSuperAdmin)
+            <div class="card card-bordered shadow-xs mb-7 spj-change-history">
+                <div class="card-header bg-light min-h-65px">
+                    <div>
+                        <h4 class="card-title fw-bold text-gray-800 mb-1">Riwayat Perubahan Usulan Belanja</h4>
+                        <span class="text-muted fs-7">Riwayat hanya untuk item dalam SPJ ini, dengan perbandingan data sebelum dan sesudah.</span>
+                    </div>
+                    <span class="badge badge-light-primary">{{ $changeHistoryCount }} perubahan · {{ $changeHistory->count() }} item</span>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table id="spj-change-history-table" class="table table-row-dashed table-hover align-middle gy-2 mb-0">
+                            <thead>
+                                <tr class="fw-bold text-muted">
+                                    <th>Item</th>
+                                    <th>Riwayat perubahan</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse ($changeHistory as $itemHistory)
+                                    <tr>
+                                        <td class="spj-history-item-name">{{ $itemHistory['nama_barang'] ?: 'Nama barang tidak tersedia' }}</td>
+                                        <td>
+                                            <div class="spj-history-list">
+                                                @foreach ($itemHistory['entries'] as $entry)
+                                                    <section class="spj-history-change">
+                                                        <div class="spj-history-change-heading">
+                                                            <span class="fw-semibold">{{ $entry->created_at?->format('d-m-Y H:i:s') ?? '-' }}</span>
+                                                            <span class="badge badge-light-primary">{{ ucfirst($entry->aksi) }}</span>
+                                                            <span class="text-muted">Oleh {{ $entry->user?->nama ?? 'Akun dihapus' }}</span>
+                                                        </div>
+                                                        <div class="spj-history-values">
+                                                            <div class="spj-history-value-panel">
+                                                                <div class="spj-history-value-title">Data sebelum</div>
+                                                                @forelse ($entry->riwayat_sebelum_display ?? [] as $value)
+                                                                    <div><strong>{{ $value['label'] }}:</strong> {{ $value['value'] }}</div>
+                                                                @empty
+                                                                    <span class="text-muted">—</span>
+                                                                @endforelse
+                                                            </div>
+                                                            <div class="spj-history-value-panel is-after">
+                                                                <div class="spj-history-value-title">Data sesudah</div>
+                                                                @forelse ($entry->riwayat_sesudah_display ?? [] as $value)
+                                                                    <div><strong>{{ $value['label'] }}:</strong> {{ $value['value'] }}</div>
+                                                                @empty
+                                                                    <span class="text-muted">—</span>
+                                                                @endforelse
+                                                            </div>
+                                                        </div>
+                                                    </section>
+                                                @endforeach
+                                            </div>
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="2" class="text-center text-muted py-7">Belum ada riwayat perubahan untuk item pada SPJ ini.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            @endif
           <div class="card card-bordered shadow-xs mb-7 spj-verification-card">
                 <div class="card-header bg-light min-h-65px">
                     <div>
@@ -289,19 +352,12 @@
                 </div>
             </div>
             <div class="spj-workflow-content">
-                      @if (auth()->user()->hasRole('Administrator') ||
-                    auth()->user()->hasRole('Super Admin') ||
-                    auth()->user()->hasRole('Admin Pengadaan') ||
-                    auth()->user()->hasRole('Pendukung PPK') ||
-                    auth()->user()->hasRole('Pengurus Barang') ||
-                    auth()->user()->roles()->whereIn('nama_role', ['PPK', 'PPBJ', 'PPTK', 'Verifikator Pengadaan', 'PPK Keuangan', 'Bendahara'])->exists() ||
-                    in_array(auth()->user()->position?->level_jabatan, ['PPK', 'PPBJ', 'PPTK', 'Verifikator', 'PPK Keuangan', 'Direktur', 'Bendahara'], true) ||
-                    (isset($workflowStep, $canWorkflowStep) && $canWorkflowStep) || (isset($canValidasi) && $canValidasi))
+                      @if ($canViewPengadaanPanel ?? false)
                 <div class="mt-8">
                     @include('usulan_belanja.pengadaan.show', $pengadaanPanelData ?? [])
                 </div>
             @else
-                <div class="alert alert-light-info mb-0">Alur pengadaan hanya ditampilkan kepada petugas yang terlibat dalam proses ini.</div>
+                <div class="alert alert-light-info mb-0">Pratinjau verifikasi barang dan pembayaran hanya tersedia bagi pengusul dan validator yang terlibat.</div>
             @endif
             </div>
         </section>
@@ -341,6 +397,22 @@
     .spj-items-table tbody td { font-size: 13px; line-height: 1.45; }
     .spj-items-table thead th { color: #7e8299; background: #f5f8fa; font-size: 11px; text-transform: uppercase; white-space: nowrap; }
     .spj-items-table tbody tr:hover { background: #f8fbff; }
+    .spj-change-history { font-size: 12px; }
+    .spj-change-history .card-title { font-size: 15px; }
+    .spj-change-history .card-header .text-muted { font-size: 11px !important; }
+    .spj-change-history table th { font-size: 11px; }
+    .spj-change-history table td { font-size: 12px; line-height: 1.45; }
+    .spj-change-history .small { font-size: 11px !important; line-height: 1.45; }
+    .spj-change-history .badge { font-size: 10px; }
+    .spj-history-item-name { min-width: 180px; color: #263449; font-weight: 700; vertical-align: top !important; }
+    .spj-history-list { display: grid; gap: 10px; min-width: 580px; }
+    .spj-history-change { overflow: hidden; border: 1px solid #e6ebf2; border-radius: 9px; background: #fff; }
+    .spj-history-change-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 11px; border-bottom: 1px solid #edf0f5; background: #f8fafc; color: #596579; }
+    .spj-history-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .spj-history-value-panel { min-width: 0; padding: 9px 11px; color: #596579; line-height: 1.55; overflow-wrap: anywhere; }
+    .spj-history-value-panel + .spj-history-value-panel { border-left: 1px solid #edf0f5; }
+    .spj-history-value-panel.is-after { background: #fbfdff; }
+    .spj-history-value-title { margin-bottom: 4px; color: #8a94a6; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
     .spj-detail-shell .form-control, .spj-detail-shell .form-select { border-radius: 8px; }
     .spj-detail-shell .btn { border-radius: 8px; }
     .spj-item-action-cell { width: 132px; min-width: 132px; white-space: nowrap; }
@@ -387,6 +459,8 @@
         .spj-workflow-current-badge { margin-left: 56px; }
         .spj-workflow-context { flex-direction: column; gap: 8px; }
         .spj-stage-summary-card > .card-header { align-items: flex-start; padding: 14px 16px; }
+        .spj-history-values { grid-template-columns: 1fr; }
+        .spj-history-value-panel + .spj-history-value-panel { border-top: 1px solid #edf0f5; border-left: 0; }
     }
 </style>
 @endsection
@@ -394,6 +468,27 @@
 @push('scripts')
     <script>
         $(function () {
+            $('#spj-change-history-table').DataTable({
+                pageLength: 10,
+                lengthMenu: [5, 10, 25, 50],
+                order: [],
+                autoWidth: false,
+                language: {
+                    lengthMenu: 'Tampilkan _MENU_ data per halaman',
+                    search: 'Cari:',
+                    info: 'Menampilkan _START_ sampai _END_ dari _TOTAL_ item',
+                    infoEmpty: 'Menampilkan 0 sampai 0 dari 0 item',
+                    zeroRecords: 'Tidak ada riwayat yang cocok dengan pencarian',
+                    emptyTable: 'Belum ada riwayat perubahan usulan.',
+                    paginate: {
+                        first: 'Pertama',
+                        last: 'Terakhir',
+                        next: 'Berikutnya',
+                        previous: 'Sebelumnya'
+                    }
+                }
+            });
+
             $('#spj-items-table').DataTable({
                 pageLength: 5,
                 lengthMenu: [5, 10, 25, 50],

@@ -366,8 +366,12 @@ Route::middleware('auth')->group(function () {
                 ->name('pengadaan.validasi');
             Route::post('/pengadaan/{spj}/bast', [PengadaanWorkflowController::class, 'storeBast'])
                 ->name('pengadaan.bast');
+            Route::put('/pengadaan/{spj}/bast', [PengadaanWorkflowController::class, 'updateBast'])
+                ->name('pengadaan.bast.update');
             Route::post('/pengadaan/{spj}/tukar-faktur', [PengadaanWorkflowController::class, 'storeTukarFaktur'])
                 ->name('pengadaan.tukar-faktur');
+            Route::put('/pengadaan/{spj}/tukar-faktur', [PengadaanWorkflowController::class, 'updateTukarFaktur'])
+                ->name('pengadaan.tukar-faktur.update');
             Route::post('/pengadaan/{spj}/penyerahan-dokumen', [PengadaanWorkflowController::class, 'storePenyerahanSpjAdmin'])
                 ->name('pengadaan.penyerahan-dokumen');
             Route::post('/pengadaan/{spj}/lanjutan', [PengadaanWorkflowController::class, 'storeLanjutan'])

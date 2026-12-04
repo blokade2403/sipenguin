@@ -9,7 +9,7 @@
             ? \Illuminate\Support\Str::title(str_replace(['-', '_'], ' ', last($toolbarSegments)))
             : 'Dashboard'));
 @endphp
-                    <div class="toolbar" id="kt_toolbar">
+                    <div class="toolbar mb-0" id="kt_toolbar">
                         <!--begin::Container-->
                         <div id="kt_toolbar_container" class="container-fluid d-flex flex-stack">
                             <!--begin::Page title-->

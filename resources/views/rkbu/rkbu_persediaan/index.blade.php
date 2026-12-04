@@ -59,6 +59,17 @@
                                 @endforeach
                             </select>
                         </div>
+                        @if (auth()->user()->hasRole('Super Admin'))
+                        <div class="col-md-4 col-lg-3">
+                            <label for="filter-pengusul" class="form-label">Nama Pengusul</label>
+                            <select id="filter-pengusul" class="form-select" data-control="select2" data-placeholder="Semua Pengusul">
+                                <option value="">Semua Pengusul</option>
+                                @foreach ($pengusul_options as $pengusul)
+                                    <option value="{{ $pengusul->id }}">{{ $pengusul->nama }}{{ $pengusul->username ? ' · '.$pengusul->username : '' }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        @endif
                         <div class="col-md-12 col-lg-3 d-flex flex-wrap gap-2">
                             <button type="button" class="btn btn-primary" id="persediaan-apply-filter">
                                 Terapkan Filter
@@ -81,7 +92,6 @@
         </div>
     </div>
     @include('rkbu.rkbu_persediaan.modal_show')
-    @include('components.partials.calender')
     @push('scripts')
         <script>
             const persediaanTable = $('#rkbubarjas-table');
@@ -90,6 +100,7 @@
                 data.sumber_dana_id = $('#filter-sumber-dana').val();
                 data.sub_kategori_rkbu_id = $('#persediaan-filter-subkategori').val();
                 data.approval_status = $('#filter-approval-status').val();
+                data.pengusul_id = $('#filter-pengusul').val();
             });
 
             $('#persediaan-apply-filter').on('click', function () {
@@ -97,7 +108,7 @@
             });
 
             $('#persediaan-reset-filter').on('click', function () {
-                $('#filter-sumber-dana, #persediaan-filter-subkategori, #filter-approval-status').val('').trigger('change');
+                $('#filter-sumber-dana, #persediaan-filter-subkategori, #filter-approval-status, #filter-pengusul').val('').trigger('change');
                 persediaanTable.DataTable().ajax.reload();
             });
 

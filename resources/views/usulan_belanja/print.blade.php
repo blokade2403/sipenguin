@@ -45,7 +45,7 @@
         .preview-page { box-sizing: border-box; width: 794px; max-width: calc(100% - 24px); min-height: 1123px; margin: 0 auto 24px; padding: 28px; background: #fff; box-shadow: 0 2px 12px #0002; }
         .approval-note { margin-top: 3px; font-size: 6px; font-weight: normal; line-height: 1.25; }
         .approval-qr { text-align: center; font-size: 6px; line-height: 1.2; }
-        .approval-qr img { width: 82px; height: 82px; display: block; margin: 0 auto 3px; }
+        .approval-qr img { width: 56px; height: 56px; display: block; margin: 0 auto 3px; }
         @media print { .preview-toolbar { display: none; } .preview-page { max-width: none; margin: 0; padding: 0; box-shadow: none; } }
     </style>
 </head>
@@ -202,13 +202,23 @@
         @endforeach
     @endif
 
+    @php
+        $approvalNotes = $signatures
+            ->filter(fn ($signature) => filled($signature['catatan']))
+            ->unique(fn ($signature) => trim($signature['catatan']));
+        $usulanNote = trim((string) $usulan->catatan);
+        $showUsulanNote = $usulanNote !== '' && ! $approvalNotes->contains(
+            fn ($signature) => trim($signature['catatan']) === $usulanNote
+        );
+    @endphp
+    @if ($showUsulanNote || $approvalNotes->isNotEmpty())
     <div class="note">
-        <strong>Catatan:</strong>
-        @if(filled($usulan->catatan)){{ $usulan->catatan }}@else-@endif
-        @foreach($signatures->filter(fn ($signature) => filled($signature['catatan'])) as $signature)
+        @if ($showUsulanNote)<strong>Catatan:</strong> {{ $usulanNote }}@endif
+        @foreach($approvalNotes as $signature)
             <div class="approval-note"><strong>Catatan {{ $signature['jabatan'] }} ({{ $signature['nama'] }}):</strong> {{ $signature['catatan'] }}</div>
         @endforeach
     </div>
+    @endif
     @if(!empty($preview))</main>@endif
 </body>
 </html>

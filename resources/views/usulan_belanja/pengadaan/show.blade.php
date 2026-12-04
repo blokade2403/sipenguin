@@ -8,15 +8,19 @@
     $canFoto = $canFoto ?? false;
     $canValidasi = $canValidasi ?? false;
     $canBast = $canBast ?? false;
+    $canEditBast = $canEditBast ?? false;
     $canTukarFaktur = $canTukarFaktur ?? false;
+    $canEditTukarFaktur = $canEditTukarFaktur ?? false;
     $canPenyerahanSpjAdmin = $canPenyerahanSpjAdmin ?? false;
     $canLanjutan = $canLanjutan ?? false;
     $canWorkflowStep = $canWorkflowStep ?? false;
     $masterInfo = $masterInfo ?? null;
     $latestPaymentInfo = $latestPaymentInfo ?? null;
     $statusPembayaranText = strtolower(trim((string) ($masterInfo?->status_pembayaran ?? '')));
-    $pembayaranSelesai = in_array($statusPembayaranText, ['selesai', 'sudah di bayar', 'sudah dibayar'], true)
-        || ($step === 'selesai' && filled($masterInfo?->tanggal_pembayaran) && (float) ($masterInfo?->sisa_pembayaran ?? 0) <= 0);
+    $pembayaranSelesai = $step !== 'pembayaran' && (
+        in_array($statusPembayaranText, ['selesai', 'sudah di bayar', 'sudah dibayar'], true)
+        || ($step === 'selesai' && filled($masterInfo?->tanggal_pembayaran) && (float) ($masterInfo?->sisa_pembayaran ?? 0) <= 0)
+    );
     $netto = $netto ?? (float) $spj->details->sum(fn ($detail) => (float) ($detail->item?->harga_satuan ?? 0) * (float) $detail->volume);
     $nilaiPpn = $nilaiPpn ?? (float) $spj->details->sum(fn ($detail) => (float) ($detail->item?->harga_satuan ?? 0) * (float) $detail->volume * (float) ($detail->item?->ppn ?? 0) / 100);
     $totalAnggaran = $totalAnggaran ?? ($netto + $nilaiPpn);
@@ -108,7 +112,7 @@
              </div>
          @endif
 
-         @if (($canFoto && $step === 'upload_foto') || $spj->foto_barang_datang)
+         @if (($canFoto && $step === 'upload_foto') || $spj->foto_barang_datang || filled($spj->status_verifikasi_pengurus_barang) || ($arrivalReceipts ?? collect())->isNotEmpty())
              @include('usulan_belanja.pengadaan._foto_barang_datang', [
                  'spj' => $spj,
                  'canFoto' => $canFoto,
@@ -202,8 +206,28 @@
              </div>
          @elseif(!in_array($step, ['input_pesanan', 'upload_foto', 'validasi_barang', 'input_bast'], true))
              <div class="card spj-stage-summary-card spj-stage-summary-success mb-6">
-                 <div class="card-header"><div><span class="spj-stage-kicker">Tahap 4</span><h5 class="card-title">BAST selesai</h5></div><span class="badge badge-light-success">Selesai</span></div>
+                 <div class="card-header"><div><span class="spj-stage-kicker">Tahap 4</span><h5 class="card-title">BAST selesai</h5></div><div class="d-flex align-items-center gap-2"><span class="badge badge-light-success">Selesai</span>@if ($canEditBast)<button type="button" class="btn btn-sm btn-light-primary" data-bs-toggle="collapse" data-bs-target="#edit-bast-fields" aria-expanded="false" aria-controls="edit-bast-fields"><i class="fas fa-pen me-1"></i>Edit</button>@endif</div></div>
                  <div class="card-body"><div class="row g-3 mb-4"><div class="col-12 col-sm-6 col-xl-3"><span class="spj-summary-label">Tanggal BAST</span><strong>{{ $spj->tgl_bast ?: '-' }}</strong></div><div class="col-12 col-sm-6 col-xl-3"><span class="spj-summary-label">Nomor BA</span><strong>{{ $spj->no_ba ?: '-' }}</strong></div><div class="col-12 col-sm-6 col-xl-3"><span class="spj-summary-label">Nomor BA HP / BP</span><strong>{{ $spj->no_ba_hp ?: '-' }} / {{ $spj->no_ba_bp ?: '-' }}</strong></div><div class="col-12 col-sm-6 col-xl-3"><span class="spj-summary-label">Nomor DPA</span><strong>{{ $spj->no_dpa ?: '-' }}</strong></div></div>
+                 @if ($canEditBast)
+                     <div class="collapse mb-4" id="edit-bast-fields">
+                         <form method="POST" action="{{ route('usulan-belanja.pengadaan.bast.update', $spj->id) }}" class="border rounded p-4 bg-light">
+                             @csrf
+                             @method('PUT')
+                             <div class="row g-3">
+                                 @foreach (['tgl_bast' => 'Tanggal BAST', 'no_ba' => 'Nomor BA', 'no_ba_hp' => 'Nomor BA HP', 'no_ba_bp' => 'Nomor BA BP'] as $field => $label)
+                                     <div class="col-12 col-md-6 col-xl-3">
+                                         <label class="form-label fw-semibold">{{ $label }}</label>
+                                         <input name="{{ $field }}" type="{{ $field === 'tgl_bast' ? 'date' : 'text' }}" class="form-control form-control-solid" value="{{ old($field, $spj->{$field}) }}" required>
+                                     </div>
+                                 @endforeach
+                             </div>
+                             <div class="d-flex justify-content-end gap-2 mt-3">
+                                 <button type="button" class="btn btn-sm btn-light" data-bs-toggle="collapse" data-bs-target="#edit-bast-fields">Batal</button>
+                                 <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-save me-1"></i>Simpan Perbaikan</button>
+                             </div>
+                         </form>
+                     </div>
+                 @endif
                  <div class="d-flex flex-wrap gap-2">
                      @foreach (['pemeriksaan-pekerjaan' => 'BA Pemeriksaan Pekerjaan', 'serah-terima-barang' => 'BA Serah Terima Barang/Pekerjaan', 'serah-terima-hasil' => 'BA Serah Terima Hasil Pekerjaan'] as $document => $label)
                          <a class="btn btn-sm btn-light-primary" href="{{ route('usulan-belanja.pengadaan.document', ['spj' => $spj->id, 'document' => $document]) }}" target="_blank" rel="noopener"><i class="fas fa-print me-1"></i>{{ $label }}</a>
@@ -244,8 +268,30 @@
              </div>
          @elseif(!empty($masterInfo?->status_proses_tukar_faktur))
              <div class="card spj-stage-summary-card mb-6">
-                 <div class="card-header"><div><span class="spj-stage-kicker">Tahap 5</span><h5 class="card-title">Tukar Faktur</h5></div><span class="badge badge-light-success">{{ $masterInfo->status_proses_tukar_faktur }}</span></div>
-                 <div class="card-body"><div class="row g-3"><div class="col-12 col-md-4"><span class="spj-summary-label">Tanggal tukar faktur</span><strong>{{ $masterInfo->tanggal_faktur ?? '-' }}</strong></div><div class="col-12 col-md-4"><span class="spj-summary-label">Tanggal kwitansi</span><strong>{{ $masterInfo->tgl_kwitansi ?? '-' }}</strong></div><div class="col-12 col-md-4"><span class="spj-summary-label">Nomor faktur</span><strong>{{ $masterInfo->no_faktur ?? '-' }}</strong></div></div></div>
+                 <div class="card-header"><div><span class="spj-stage-kicker">Tahap 5</span><h5 class="card-title">Tukar Faktur</h5></div><div class="d-flex align-items-center gap-2"><span class="badge badge-light-success">{{ $masterInfo->status_proses_tukar_faktur }}</span>@if ($canEditTukarFaktur)<button type="button" class="btn btn-sm btn-light-primary" data-bs-toggle="collapse" data-bs-target="#edit-tukar-faktur-fields" aria-expanded="false" aria-controls="edit-tukar-faktur-fields"><i class="fas fa-pen me-1"></i>Edit</button>@endif</div></div>
+                 <div class="card-body">
+                     <div class="row g-3 mb-4"><div class="col-12 col-md-4"><span class="spj-summary-label">Tanggal tukar faktur</span><strong>{{ $masterInfo->tanggal_faktur ?? '-' }}</strong></div><div class="col-12 col-md-4"><span class="spj-summary-label">Tanggal kwitansi</span><strong>{{ $masterInfo->tgl_kwitansi ?? '-' }}</strong></div><div class="col-12 col-md-4"><span class="spj-summary-label">Nomor faktur</span><strong>{{ $masterInfo->no_faktur ?? '-' }}</strong></div></div>
+                     @if ($canEditTukarFaktur)
+                         <div class="collapse" id="edit-tukar-faktur-fields">
+                             <form method="POST" action="{{ route('usulan-belanja.pengadaan.tukar-faktur.update', $spj->id) }}" class="border rounded p-4 bg-light">
+                                 @csrf
+                                 @method('PUT')
+                                 <div class="row g-3">
+                                     @foreach (['tanggal_faktur' => 'Tanggal Tukar Faktur', 'tgl_kwitansi' => 'Tanggal Kwitansi', 'no_faktur' => 'Nomor Faktur'] as $field => $label)
+                                         <div class="col-12 col-md-4">
+                                             <label class="form-label fw-semibold">{{ $label }}</label>
+                                             <input name="{{ $field }}" type="{{ $field === 'no_faktur' ? 'text' : 'date' }}" class="form-control form-control-solid" value="{{ old($field, $masterInfo->{$field} ?? '') }}" @if ($field === 'no_faktur') maxlength="255" @endif required>
+                                         </div>
+                                     @endforeach
+                                 </div>
+                                 <div class="d-flex justify-content-end gap-2 mt-3">
+                                     <button type="button" class="btn btn-sm btn-light" data-bs-toggle="collapse" data-bs-target="#edit-tukar-faktur-fields">Batal</button>
+                                     <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-save me-1"></i>Simpan Perbaikan</button>
+                                 </div>
+                             </form>
+                         </div>
+                     @endif
+                 </div>
              </div>
          @endif
 
@@ -341,7 +387,7 @@
                                  </div>
                                  @foreach (['upload_spj_1' => 'Dokumen SPJ 1', 'upload_spj_2' => 'Dokumen SPJ 2'] as $field => $label)
                                      <div class="col-md-6 mb-4">
-                                         <label class="form-label fw-semibold">{{ $label }} (PDF, maks. 20 MB)</label>
+                                         <label class="form-label fw-semibold">{{ $label }}{{ $field === 'upload_spj_2' ? ' (opsional)' : '' }} (PDF, maks. 20 MB)</label>
                                          <input type="file" name="{{ $field }}" class="form-control form-control-solid" accept=".pdf,application/pdf">
                                          @if (!empty($masterInfo->{$field}))
                                              <a class="form-text d-inline-block" href="{{ $storagePublicUrl($masterInfo->{$field}) }}" target="_blank" rel="noopener">Lihat dokumen yang sudah diunggah</a>
@@ -465,7 +511,7 @@
                                  @endphp
                                  <div class="col-md-6 mb-4"><label class="form-label">Harga dasar (Total usulan non-PPN)</label><input type="text" class="form-control" value="{{ number_format($hargaDasarUsulan, 0, ',', '.') }}" readonly></div>
                                  <div class="col-md-6 mb-4"><label class="form-label">Total usulan + PPN (Rp)</label><input type="text" class="form-control" value="{{ number_format($totalTagihanUsulan, 0, ',', '.') }}" readonly></div>
-                                 <div class="col-md-6 mb-4"><label class="form-label">PPN (%)</label><input type="number" min="0" max="100" step="0.01" name="ppn" class="form-control tax-rate" value="{{ old('ppn', $masterInfo->ppn ?? 0) }}"></div>
+                                 <div class="col-md-6 mb-4"><label class="form-label">PPN sesuai rincian item (Rp)</label><input type="text" id="ppn-item-total" class="form-control" value="{{ number_format($totalPpnUsulan, 0, ',', '.') }}" readonly><div class="form-text">Item tanpa PPN tidak dikenakan PPN pada perhitungan pembayaran.</div></div>
                                  <div class="col-md-3 mb-4"><label class="form-label">PPh21 (%)</label><input type="number" min="0" max="100" step="0.01" name="pph21" class="form-control tax-rate" value="{{ old('pph21', $masterInfo->pph21 ?? 0) }}"></div>
                                  <div class="col-md-3 mb-4"><label class="form-label">PPh23 (%)</label><input type="number" min="0" max="100" step="0.01" name="pph23" class="form-control tax-rate" value="{{ old('pph23', $masterInfo->pph23 ?? 0) }}"></div>
                                  <div class="col-md-3 mb-4"><label class="form-label">PPh22 (%)</label><input type="number" min="0" max="100" step="0.01" name="pph22" class="form-control tax-rate" value="{{ old('pph22', $masterInfo->pph22 ?? 0) }}"></div>
@@ -505,6 +551,7 @@
                                      const amount = document.getElementById('jumlah-pembayaran');
                                      const remaining = document.getElementById('sisa-pembayaran');
                                      const taxTotal = document.getElementById('total-pajak');
+                                     const itemPpn = {{ $totalPpnUsulan }};
                                      const taxRates = Array.from(document.querySelectorAll('.tax-rate'));
                                      const statusOptions = Array.from(document.querySelectorAll('[name="status_pembayaran"]'));
                                      const proof = document.querySelector('[name="bukti_bayar"]');
@@ -512,8 +559,8 @@
                                      if (!amount || !remaining) return;
                                      const due = Number(remaining.dataset.due || 0);
                                      const updateTax = () => {
-                                         const totalRate = taxRates.reduce((sum, input) => sum + Number(input.value || 0), 0);
-                                         const taxAmount = Math.round(base * totalRate / 100);
+                                         const otherTaxRate = taxRates.reduce((sum, input) => sum + Number(input.value || 0), 0);
+                                         const taxAmount = Math.round(itemPpn + (base * otherTaxRate / 100));
                                          if (taxTotal) taxTotal.value = taxAmount.toLocaleString('id-ID', { maximumFractionDigits: 0 });
                                          amount.value = String(Math.round(base + taxAmount));
                                          remaining.value = Math.max(0, due - Number(amount.value || 0)).toLocaleString('id-ID');

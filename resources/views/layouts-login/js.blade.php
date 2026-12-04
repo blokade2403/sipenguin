@@ -36,3 +36,20 @@
         });
     </script>
 @endif
+
+<script>
+    $(function () {
+        if (!$.fn.select2) return;
+
+        $('select').each(function () {
+            const $select = $(this);
+            if ($select.is('[data-no-select2], .no-select2') || $select.hasClass('select2-hidden-accessible')) return;
+
+            const placeholder = $select.attr('data-placeholder') || $select.find('option[value=""]').first().text().trim();
+            const options = { width: '100%', minimumResultsForSearch: 0 };
+            if (placeholder) options.placeholder = placeholder;
+
+            $select.select2(options);
+        });
+    });
+</script>

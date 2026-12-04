@@ -7,6 +7,7 @@ use App\Models\Rkbu\Rkbu;
 use App\Services\Workflow\PaguAnggaranService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class MonitoringAnggaranController extends Controller
 {
@@ -77,15 +78,31 @@ class MonitoringAnggaranController extends Controller
             ->with(['subKategoriRkbu.sub_kategori_rekening', 'subKegiatan'])
             ->get()->mapWithKeys(fn (Rkbu $rkbu) => [$rkbu->id => $paguService->resolveAccountId($rkbu)]);
 
-        $spjDetails = $itemRows->isNotEmpty() ? DB::table('spj_details as detail')
+        $hasPaymentTransactions = Schema::hasTable('master_spj_payment_transactions');
+        $spjDetailsQuery = DB::table('spj_details as detail')
             ->join('spjs as spj', 'spj.id', '=', 'detail.spj_id')
             ->leftJoin('master_spjs as master', 'master.spj_id', '=', 'spj.id')
-            ->whereIn('detail.usulan_belanja_item_id', $itemRows->pluck('item_id')->unique())
-            ->get([
-                'detail.usulan_belanja_item_id', 'detail.volume as detail_volume', 'spj.id as linked_spj_id',
-                'spj.pengadaan_step', 'spj.no_surat_pesanan', 'master.no_surat_pesanan as master_no_surat_pesanan',
-                'master.bruto', 'master.pembayaran', 'master.status_serah_terima_bendahara',
-            ])
+            ->whereIn('detail.usulan_belanja_item_id', $itemRows->pluck('item_id')->unique());
+        if ($hasPaymentTransactions) {
+            $paymentTotals = DB::table('master_spj_payment_transactions')
+                ->select('master_spj_id')
+                ->selectRaw('SUM(amount) as total_amount')
+                ->groupBy('master_spj_id');
+            $spjDetailsQuery->leftJoinSub($paymentTotals, 'payment_totals', fn ($join) =>
+                $join->on('payment_totals.master_spj_id', '=', 'master.id'));
+        }
+        $spjDetailColumns = [
+            'detail.usulan_belanja_item_id', 'detail.volume as detail_volume', 'spj.id as linked_spj_id',
+            'spj.pengadaan_step', 'spj.no_surat_pesanan', 'master.no_surat_pesanan as master_no_surat_pesanan',
+            'master.bruto', 'master.pembayaran', 'master.status_pembayaran', 'spj.status_spj',
+            'master.status_serah_terima_bendahara',
+        ];
+        $spjDetailColumns[] = $hasPaymentTransactions
+            ? 'payment_totals.total_amount as recorded_payment_amount'
+            : DB::raw('NULL as recorded_payment_amount');
+        $spjDetails = $itemRows->isNotEmpty() ? $spjDetailsQuery
+            ->select($spjDetailColumns)
+            ->get()
             : collect();
         $itemsById = $itemRows->keyBy('item_id');
         $spjAmountTotals = [];
@@ -119,7 +136,15 @@ class MonitoringAnggaranController extends Controller
                 $assignedAmount += $portion;
                 $spjTotal = (float) ($spjAmountTotals[$detail->linked_spj_id] ?? 0);
                 $share = $spjTotal > 0 ? $portion / $spjTotal : 0;
-                $paid = (float) ($detail->pembayaran ?? 0);
+                if ($detail->recorded_payment_amount !== null) {
+                    $paid = (float) $detail->recorded_payment_amount;
+                } else {
+                    $paymentStatus = mb_strtolower(trim((string) ($detail->status_pembayaran ?? '')));
+                    $spjStatus = mb_strtolower(trim((string) ($detail->status_spj ?? '')));
+                    $paymentIsComplete = in_array($paymentStatus, ['selesai', 'sudah di bayar', 'sudah dibayar'], true)
+                        || in_array($spjStatus, ['sudah di bayar', 'sudah dibayar'], true);
+                    $paid = $paymentIsComplete ? (float) ($detail->pembayaran ?? 0) : 0.0;
+                }
                 $acceptedByFinance = ($detail->status_serah_terima_bendahara ?? null) === 'Selesai';
                 $isCompleted = ($detail->pengadaan_step ?? null) === 'selesai';
                 $hasPurchaseOrder = filled($detail->no_surat_pesanan ?? $detail->master_no_surat_pesanan ?? null);

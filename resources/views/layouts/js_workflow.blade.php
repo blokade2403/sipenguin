@@ -333,6 +333,7 @@
     $('#rkbu-edit-form').data('can-skip-shift-attachment', Boolean(res.canSkipShiftAttachment));
     $('#rkbu-edit-header-fields').toggle(Boolean(res.canManageHeader));
     $('#rkbu-header-locked-notice').toggle(Boolean(res.headerLocked));
+    $('#edit-created-by-help').toggle(Boolean(res.canSelectAllOperators));
     $('#rkbu-edit-header-fields select').prop('disabled', !res.canEditHeader || Boolean(res.headerLocked));
     $('#edit_sumber_dana_id, #edit_sub_kegiatan_id').prop('required', false);
     $('#rkbu-edit-form').data('can-edit-header', Boolean(res.canEditHeader) && !Boolean(res.headerLocked));
@@ -359,7 +360,10 @@
         const positions = (user.assignments || []).map(function(assignment) {
             return assignment.position?.nama_jabatan;
         }).filter(Boolean);
-        const label = user.nama + (positions.length ? ' - ' + [...new Set(positions)].join(', ') : '');
+        const unit = user.unit?.nama_unit;
+        const label = user.nama
+            + (positions.length ? ' - ' + [...new Set(positions)].join(', ') : '')
+            + (unit ? ' (' + unit + ')' : '');
         proposerSelect.append($('<option>').val(user.id).text(label));
     });
     proposerSelect.val(res.rkbu?.created_by || '');

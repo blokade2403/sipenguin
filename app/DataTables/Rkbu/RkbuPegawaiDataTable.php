@@ -28,47 +28,32 @@ class RkbuPegawaiDataTable extends DataTable
             ->addColumn('detail_pegawai', function (RkbuDetailPegawai $row) {
                 $rkbu = $row->rkbu;
                 $subcategory = $rkbu?->subKategoriRkbu;
-                $subcategoryLabel = $subcategory
-                    ? trim($subcategory->kode_sub_kategori_rkbu . ' - ' . $subcategory->nama_sub_kategori_rkbu)
-                    : '-';
-                $approvalBadges = ($rkbu?->workflowInstance?->approvals ?? collect())
-                    ->sortBy('sequence')
-                    ->map(function ($approval) {
-                        $styles = [
-                            'pending' => ['Pending', 'primary'],
-                            'approved' => ['Disetujui', 'success'],
-                            'revision' => ['Revisi', 'warning'],
-                            'rejected' => ['Ditolak', 'danger'],
-                        ];
-                        [$label, $color] = $styles[strtolower($approval->status)] ?? [ucfirst($approval->status), 'secondary'];
-                        $validator = $approval->validatorUser?->nama
-                            ?? $approval->position?->nama_jabatan
-                            ?? 'Validator';
-
-                        return '<span class="badge badge-light-' . $color . ' me-2 mb-1">'
-                            . e($validator . ': ' . $label) . '</span>';
-                    })
-                    ->implode('');
-
-                return '<div class="d-flex flex-column">'
-                    . '<div class="d-flex flex-wrap gap-2 mb-2">'
-                    . '<span class="badge badge-light-primary">Nomor RKBU: ' . e($rkbu?->nomor_rkbu ?? '-') . '</span>'
-                    . '<span class="badge badge-light-secondary">Subkategori: ' . e($subcategoryLabel) . '</span>'
+                return '<div class="d-flex flex-column gap-2">'
+                    . '<div class="d-flex flex-wrap gap-1 align-items-center">'
+                    . '<span class="badge badge-light-primary">' . e($rkbu?->sumberDana?->nama_sumber_dana ?? 'Sumber dana belum diatur') . '</span>'
                     . '<span class="badge badge-light-info">' . e(ucfirst($rkbu?->status ?? 'draft')) . '</span>'
-                    . '</div>'
-                    . '<div class="card"><div class="card-body py-4">'
-                    . '<div class="text-gray-900 fw-bolder fs-6">' . e($row->nama_pegawai ?: '-') . '</div>'
-                    . '<div class="text-gray-600 mt-1">' . e($row->jabatan ?: '-') . '</div>'
-                    . '<div class="text-gray-400 fs-7 mt-1">Unit: ' . e($rkbu?->unit?->nama_unit ?? '-')
-                    . ' · Dibuat: ' . e(optional($row->created_at)->format('d-m-Y H:i') ?? '-') . '</div>'
-                    . (auth()->user()->hasRole('Super Admin') ? '<div class="text-gray-500 fs-7 mt-1">User Pengusul: ' . e($rkbu?->creator?->nama ?? '-') . '</div>' : '')
-                    . ($approvalBadges !== '' ? '<div class="mt-3">' . $approvalBadges . '</div>' : '')
-                    . '</div></div></div>';
+                    . ($subcategory ? '<span class="badge badge-light-success">' . e($subcategory->kode_sub_kategori_rkbu ?? '') . '</span>' : '')
+                    . '</div><div class="d-flex align-items-center gap-3">'
+                    . '<span class="symbol symbol-40px symbol-circle bg-light-primary text-primary fw-bold">'
+                    . e(mb_substr($row->nama_pegawai ?: 'P', 0, 1)) . '</span>'
+                    . '<div><div class="fw-semibold fs-5 text-primary">' . e($row->nama_pegawai ?: '-') . '</div>'
+                    . '<div class="text-muted">' . e(trim(($row->tempat_lahir ?: '') . ($row->tanggal_lahir ? ', ' . \Carbon\Carbon::parse($row->tanggal_lahir)->format('d-m-Y') : '')) ?: '-') . '</div></div>'
+                    . '</div></div>';
             })
-            ->addColumn('jumlah_bulan', fn (RkbuDetailPegawai $row) =>
-                '<div class="text-end">' . e($row->jumlah_volume ?? 0) . '</div>')
-            ->addColumn('total_anggaran_format', fn (RkbuDetailPegawai $row) =>
-                '<div class="text-end fw-bold">Rp ' . number_format((float) $row->total_anggaran, 0, ',', '.') . '</div>')
+            ->addColumn('profil_pegawai', fn (RkbuDetailPegawai $row) =>
+                '<div>Jabatan: ' . e($row->jabatan ?: '-') . '</div><div>Pendidikan: ' . e($row->pendidikan ?: '-') . '</div>'
+                . '<div class="text-muted">Nomor Kontrak: ' . e($row->nomor_kontrak ?: '0') . '</div>'
+                . '<div class="text-muted">Tmt Pegawai: ' . e($row->tmt_pegawai ?: '0') . '</div>')
+            ->addColumn('detail_anggaran', fn (RkbuDetailPegawai $row) =>
+                '<div>Gaji Pokok Rp. ' . number_format((float) ($row->gaji_pokok ?? 0), 0, ',', '.') . ' x ' . e($row->koefisien_gaji ?? 0) . ' bulan</div>'
+                . '<div>Remunerasi Rp. ' . number_format((float) ($row->remunerasi ?? 0), 0, ',', '.') . ' x ' . e($row->koefisien_remunerasi ?? $row->jumlah_volume ?? 0) . ' bulan</div>'
+                . '<div class="fw-bold">Total: Rp. ' . number_format((float) $row->total_anggaran, 0, ',', '.') . '</div>')
+            ->addColumn('pengusul', fn (RkbuDetailPegawai $row) =>
+                '<div>User: ' . e($row->rkbu?->creator?->nama ?? '-') . '</div><div>Unit: ' . e($row->rkbu?->unit?->nama_unit ?? '-') . '</div>')
+            ->addColumn('detail_kegiatan', fn (RkbuDetailPegawai $row) =>
+                '<div>Sisa Volume: ' . e($row->sisa_vol_rkbu ?? '0') . '</div><div>Sisa Anggaran: Rp. '
+                . number_format((float) ($row->sisa_anggaran_rkbu ?? 0), 0, ',', '.') . '</div>'
+                . '<div class="mt-2">' . e(trim(($row->rkbu?->rekeningBelanja?->kode_rekening_belanja ?? '') . '. ' . ($row->rkbu?->rekeningBelanja?->nama_rekening_belanja ?? ''), ' .')) . '</div>')
             ->addColumn('action', function (RkbuDetailPegawai $row) {
                 $actions = '<div class="d-flex justify-content-end flex-shrink-0">'
                     . '<a class="btn btn-icon btn-bg-light btn-active-color-info btn-sm me-1" href="'
@@ -112,7 +97,7 @@ class RkbuPegawaiDataTable extends DataTable
                 });
             })
             ->orderColumn('detail_pegawai', fn ($query, $order) => $query->orderBy('nama_pegawai', $order))
-            ->rawColumns(['checkbox', 'detail_pegawai', 'jumlah_bulan', 'total_anggaran_format', 'action']);
+            ->rawColumns(['checkbox', 'detail_pegawai', 'profil_pegawai', 'detail_anggaran', 'pengusul', 'detail_kegiatan', 'action']);
     }
 
     public function query(RkbuDetailPegawai $model): QueryBuilder
@@ -124,6 +109,8 @@ class RkbuPegawaiDataTable extends DataTable
                 'rkbu.creator',
                 'rkbu.sumberDana',
                 'rkbu.subKategoriRkbu',
+                'rkbu.subKegiatan',
+                'rkbu.rekeningBelanja',
                 'rkbu.workflowInstance.approvals.validatorUser',
                 'rkbu.workflowInstance.approvals.position',
             ])
@@ -154,10 +141,13 @@ class RkbuPegawaiDataTable extends DataTable
         return [
             Column::computed('checkbox')->title('<input type="checkbox" class="form-check-input" id="pegawai-select-all">')
                 ->width(30)->exportable(false)->printable(false)->searchable(false)->orderable(false),
-            Column::computed('detail_pegawai')->title('Detail Pegawai')->searchable(true)->orderable(true),
-            Column::computed('jumlah_bulan')->title('Jumlah Bulan')->searchable(false),
-            Column::computed('total_anggaran_format')->title('Total Anggaran')->searchable(false),
-            Column::computed('action')->title('Aksi')->exportable(false)->printable(false)->searchable(false)->orderable(false),
+            Column::make('DT_RowIndex')->title('No')->searchable(false)->orderable(false),
+            Column::computed('detail_pegawai')->title('Name Barang')->searchable(true)->orderable(true),
+            Column::computed('profil_pegawai')->title('Profil Pegawai')->searchable(false)->orderable(false),
+            Column::computed('detail_anggaran')->title('Detail Anggaran')->searchable(false)->orderable(false),
+            Column::computed('pengusul')->title('Pengusul')->searchable(false)->orderable(false),
+            Column::computed('detail_kegiatan')->title('Detail Kegiatan')->searchable(false)->orderable(false),
+            Column::computed('action')->title('Action')->exportable(false)->printable(false)->searchable(false)->orderable(false),
         ];
     }
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\UsulanBelanja;
 use App\Http\Controllers\Controller;
 use App\Models\UsulanBelanja\Spj;
 use App\Models\UsulanBelanja\UsulanBelanja;
+use App\Models\UsulanBelanja\UsulanBelanjaEditHistory;
 use App\Models\MasterBackend\SettingRkbu\SubKategoriRkbu;
 use App\Models\MasterBackend\SettingBelanja\Perusahaan;
 use App\Services\Workflow\UsulanBelanjaWorkflowService;
@@ -469,6 +470,90 @@ class SpjUsulanBelanjaController extends Controller
             'usulanBelanja.sumberDana',
             'details',
         ]);
+        $isSuperAdmin = auth()->user()->hasRole('Super Admin');
+        $spjItemIds = $spj->details->pluck('usulan_belanja_item_id')->filter()->map(fn ($id) => (string) $id)->all();
+        $spjItemKeys = DB::table('usulan_belanja_items')
+            ->whereIn('id', $spjItemIds)
+            ->get(['id', 'detail_type', 'detail_id'])
+            ->mapWithKeys(fn ($item) => [($item->detail_type ?? '') . ':' . ($item->detail_id ?? '') => (string) $item->id]);
+        $changeHistory = $isSuperAdmin
+            ? UsulanBelanjaEditHistory::query()
+                ->with('user')
+                ->where('usulan_belanja_id', $spj->usulan_belanja_id)
+                ->latest()
+                ->get()
+                ->filter(function ($entry) use ($spj, $spjItemIds, $spjItemKeys) {
+                    $before = $entry->sebelum ?? [];
+                    $after = $entry->sesudah ?? [];
+                    $snapshots = array_filter([$before, $after]);
+                    $spjScoped = collect($snapshots)->contains(fn ($snapshot) => ($snapshot['konteks'] ?? null) === 'spj');
+
+                    if ($spjScoped) {
+                        return collect($snapshots)->contains(fn ($snapshot) =>
+                            ($snapshot['konteks'] ?? null) === 'spj'
+                            && (string) ($snapshot['spj_id'] ?? '') === (string) $spj->id
+                        );
+                    }
+
+                    foreach ($snapshots as $snapshot) {
+                        if (! empty($snapshot['item_id']) && in_array((string) $snapshot['item_id'], $spjItemIds, true)) {
+                            return true;
+                        }
+                        $itemKey = ($snapshot['detail_type'] ?? '') . ':' . ($snapshot['detail_id'] ?? '');
+                        if ($itemKey !== ':' && $spjItemKeys->has($itemKey)) {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                })
+                ->values()
+            : collect();
+        foreach ($changeHistory as $historyEntry) {
+            $snapshot = $historyEntry->sesudah ?? $historyEntry->sebelum ?? [];
+            $historyEntry->setAttribute('nama_barang_riwayat', $this->resolveHistoryItemName($snapshot));
+            $labels = [
+                'spesifikasi' => 'Spesifikasi',
+                'volume' => 'Volume usulan',
+                'volume_spj' => 'Volume pada SPJ',
+                'harga_satuan' => 'Harga satuan',
+                'ppn' => 'PPN',
+            ];
+            foreach (['sebelum', 'sesudah'] as $side) {
+                $values = $historyEntry->{$side} ?? [];
+                $display = [];
+                foreach ($labels as $key => $label) {
+                    if (! array_key_exists($key, $values)) {
+                        continue;
+                    }
+                    $value = $values[$key];
+                    if ($key === 'harga_satuan' && is_numeric($value)) {
+                        $value = 'Rp ' . number_format((float) $value, 0, ',', '.');
+                    } elseif ($key === 'ppn' && is_numeric($value)) {
+                        $value .= '%';
+                    }
+                    $display[] = ['label' => $label, 'value' => $value === '' || $value === null ? '—' : $value];
+                }
+                $historyEntry->setAttribute('riwayat_' . $side . '_display', $display);
+            }
+        }
+        $changeHistoryCount = $changeHistory->count();
+        $changeHistory = $changeHistory
+            ->groupBy(function ($entry) {
+                $snapshot = $entry->sesudah ?? $entry->sebelum ?? [];
+                if (! empty($snapshot['item_id'])) {
+                    return 'item:' . $snapshot['item_id'];
+                }
+                if (! empty($snapshot['detail_type']) && ! empty($snapshot['detail_id'])) {
+                    return 'detail:' . $snapshot['detail_type'] . ':' . $snapshot['detail_id'];
+                }
+                return 'spj:' . ($snapshot['spj_id'] ?? $entry->id);
+            })
+            ->map(fn ($entries) => [
+                'nama_barang' => $entries->first()->nama_barang_riwayat,
+                'entries' => $entries,
+            ])
+            ->values();
         $rkbu = $spj->usulanBelanja?->rkbu;
         $rekeningId = $rkbu ? app(PaguAnggaranService::class)->resolveAccountId($rkbu) : null;
         $rekeningBelanja = $rekeningId
@@ -517,7 +602,25 @@ class SpjUsulanBelanjaController extends Controller
         $canManageItems = $canManageSpj && ! $isPaid;
         $canManageItemRoles = $this->userHasSpjItemManagementRole();
 
-        $hasPengadaanRole = auth()->user()->roles()->whereIn('nama_role', [
+        $user = auth()->user();
+        $isSpjRequester = (string) ($spj->usulanBelanja?->user_id ?? '') === (string) $user->id;
+        $isUsulanValidator = (string) ($spj->usulanBelanja?->validator_user_id ?? '') === (string) $user->id;
+        $isValidatorRole = $user->roles()->whereIn('nama_role', [
+            'Validator',
+            'Verifikator',
+            'Verifikator Pengadaan',
+        ])->exists();
+        $isWorkflowValidator = Schema::hasTable('approvals')
+            && DB::table('approvals')
+                ->where('workflow_instance_id', $spj->usulanBelanja?->workflow_instance_id)
+                ->where('validator_user_id', $user->id)
+                ->exists();
+        $isPengadaanValidator = Schema::hasTable('pengadaan_workflow_approvals')
+            && DB::table('pengadaan_workflow_approvals')
+                ->where('spj_id', $spj->id)
+                ->where('user_id', $user->id)
+                ->exists();
+        $hasPengadaanRole = $user->roles()->whereIn('nama_role', [
             'Administrator',
             'Super Admin',
             'Admin Pengadaan',
@@ -531,7 +634,8 @@ class SpjUsulanBelanjaController extends Controller
             'PPK Keuangan',
             'Direktur',
             'Bendahara',
-        ], true) || app(PengadaanWorkflowController::class)->userCanAccessCurrentWorkflowStep($spj);
+        ], true) || app(PengadaanWorkflowController::class)->userCanAccessCurrentWorkflowStep($spj)
+            || $isSpjRequester || $isUsulanValidator || $isValidatorRole || $isWorkflowValidator || $isPengadaanValidator;
         $workflowChecklist = app(PengadaanWorkflowController::class)->workflowChecklistData($spj);
         $masterApproval = DB::table('master_spjs')->where('spj_id', $spj->id)->first(['status_verifikasi_direktur']);
         $directorChecklist = $workflowChecklist->first(fn($stage) => str_contains(strtolower((string) ($stage['name'] ?? '')), 'direktur'));
@@ -540,8 +644,11 @@ class SpjUsulanBelanjaController extends Controller
         $pengadaanData = $hasPengadaanRole
             ? app(PengadaanWorkflowController::class)->panelData($spj)
             : [];
+        if ($pengadaanData) {
+            $pengadaanData['canViewPengadaanPanel'] = true;
+        }
         return view('usulan_belanja.spj.show', array_merge(
-            compact('spj', 'items', 'namaPerusahaan', 'isAdmin', 'availableItems', 'canManageSpj', 'canManageItems', 'canManageItemRoles', 'isPaid', 'program', 'kegiatan', 'rekeningBelanja', 'workflowChecklist', 'direkturApproved') + ['pengadaanPanelData' => $pengadaanData],
+            compact('spj', 'items', 'namaPerusahaan', 'isAdmin', 'isSuperAdmin', 'availableItems', 'canManageSpj', 'canManageItems', 'canManageItemRoles', 'isPaid', 'program', 'kegiatan', 'rekeningBelanja', 'workflowChecklist', 'direkturApproved', 'changeHistory', 'changeHistoryCount') + ['pengadaanPanelData' => $pengadaanData],
             $pengadaanData
         ));
     }
@@ -677,7 +784,7 @@ class SpjUsulanBelanjaController extends Controller
                     ->whereNotNull('detail_type')
                     ->whereNotNull('detail_id')
                     ->lockForUpdate()
-                    ->first(['id', 'rkbu_id', 'volume']);
+                    ->first(['id', 'rkbu_id', 'detail_type', 'detail_id', 'volume', 'spesifikasi', 'harga_satuan']);
                 if (! $item) {
                     throw ValidationException::withMessages(['item_id' => 'Item tidak ditemukan pada usulan ini.']);
                 }
@@ -702,6 +809,18 @@ class SpjUsulanBelanjaController extends Controller
                     'volume' => $volume,
                     'created_at' => now(),
                     'updated_at' => now(),
+                ]);
+                $this->recordSpjItemHistory($usulan, 'ditambahkan ke SPJ', null, [
+                    'konteks' => 'spj',
+                    'spj_id' => $spj->id,
+                    'item_id' => $item->id,
+                    'rkbu_id' => $item->rkbu_id,
+                    'detail_type' => $item->detail_type,
+                    'detail_id' => $item->detail_id,
+                    'nama_barang' => $this->resolveHistoryItemName(['detail_type' => $item->detail_type, 'detail_id' => $item->detail_id]),
+                    'volume_spj' => $volume,
+                    'spesifikasi' => $item->spesifikasi ?? null,
+                    'harga_satuan' => $item->harga_satuan ?? null,
                 ]);
             }, 3);
         } catch (ValidationException $exception) {
@@ -772,6 +891,14 @@ class SpjUsulanBelanjaController extends Controller
 
                 $unitPrice = (float) $validated['harga_satuan'];
                 $ppn = (float) ($item->ppn ?? 0);
+                $before = [
+                    'konteks' => 'spj', 'spj_id' => $spj->id, 'item_id' => $item->id,
+                    'rkbu_id' => $item->rkbu_id, 'spesifikasi' => $item->spesifikasi,
+                    'detail_type' => $item->detail_type, 'detail_id' => $item->detail_id,
+                    'nama_barang' => $this->resolveHistoryItemName(['detail_type' => $item->detail_type, 'detail_id' => $item->detail_id]),
+                    'volume' => $item->volume, 'volume_spj' => $lockedDetail->volume,
+                    'harga_satuan' => $item->harga_satuan,
+                ];
                 $requestedBudget = $newUsulanVolume * $unitPrice * (1 + $ppn / 100);
                 if ($requestedBudget > $remaining['anggaran'] + 0.005) {
                     throw ValidationException::withMessages(['harga_satuan' => 'Sisa anggaran RKBU tidak cukup untuk volume dan harga satuan ini. Sisa anggaran RKBU: Rp ' . number_format($remaining['anggaran'], 0, ',', '.') . '.']);
@@ -786,6 +913,14 @@ class SpjUsulanBelanjaController extends Controller
                 DB::table('spj_details')->where('id', $detail->id)->update([
                     'volume' => $targetVolume,
                     'updated_at' => now(),
+                ]);
+                $this->recordSpjItemHistory($usulan, 'diubah pada SPJ', $before, [
+                    'konteks' => 'spj', 'spj_id' => $spj->id, 'item_id' => $item->id,
+                    'rkbu_id' => $item->rkbu_id, 'spesifikasi' => $validated['spesifikasi'] ?? null,
+                    'detail_type' => $item->detail_type, 'detail_id' => $item->detail_id,
+                    'nama_barang' => $this->resolveHistoryItemName(['detail_type' => $item->detail_type, 'detail_id' => $item->detail_id]),
+                    'volume' => $newUsulanVolume, 'volume_spj' => $targetVolume,
+                    'harga_satuan' => $unitPrice,
                 ]);
             });
         } catch (ValidationException $exception) {
@@ -809,7 +944,7 @@ class SpjUsulanBelanjaController extends Controller
         }
 
         DB::transaction(function () use ($spj, $detail) {
-            UsulanBelanja::query()->whereKey($spj->usulan_belanja_id)->lockForUpdate()->firstOrFail();
+            $usulan = UsulanBelanja::query()->whereKey($spj->usulan_belanja_id)->lockForUpdate()->firstOrFail();
             $lockedDetail = DB::table('spj_details')
                 ->where('id', $detail->id)
                 ->where('spj_id', $spj->id)
@@ -817,11 +952,66 @@ class SpjUsulanBelanjaController extends Controller
                 ->first();
             abort_unless($lockedDetail, 404);
 
+            $item = DB::table('usulan_belanja_items')->where('id', $lockedDetail->usulan_belanja_item_id)->first();
+            $before = [
+                'konteks' => 'spj', 'spj_id' => $spj->id, 'item_id' => $lockedDetail->usulan_belanja_item_id,
+                'rkbu_id' => $lockedDetail->rkbu_id, 'volume_spj' => $lockedDetail->volume,
+                'detail_type' => $item->detail_type ?? null, 'detail_id' => $item->detail_id ?? null,
+                'nama_barang' => $item ? $this->resolveHistoryItemName(['detail_type' => $item->detail_type, 'detail_id' => $item->detail_id]) : null,
+                'spesifikasi' => $item->spesifikasi ?? null, 'harga_satuan' => $item->harga_satuan ?? null,
+            ];
+
             DB::table('spj_details')->where('id', $detail->id)->delete();
+            $this->recordSpjItemHistory($usulan, 'dihapus dari SPJ', $before, null);
         });
 
         return redirect()->route('usulan-belanja.spj.create', $spj->usulan_belanja_id)
             ->with('success', 'Item dihapus dari SPJ dan volumenya tersedia kembali untuk dibagi ke SPJ.');
+    }
+
+    private function recordSpjItemHistory(UsulanBelanja $usulan, string $action, ?array $before, ?array $after): void
+    {
+        UsulanBelanjaEditHistory::query()->create([
+            'usulan_belanja_id' => $usulan->id,
+            'user_id' => auth()->id(),
+            'aksi' => $action,
+            'sebelum' => $before,
+            'sesudah' => $after,
+        ]);
+    }
+
+    private function resolveHistoryItemName(array $snapshot): ?string
+    {
+        if (! empty($snapshot['nama_barang'])) {
+            return (string) $snapshot['nama_barang'];
+        }
+
+        $tables = [
+            'barjas' => 'rkbu_detail_barjass',
+            'persediaan' => 'rkbu_detail_persediaans',
+            'modal' => 'rkbu_detail_modals',
+            'modal_alkes' => 'rkbu_detail_modal_alkes',
+            'pegawai' => 'rkbu_detail_pegawais',
+        ];
+        $type = $snapshot['detail_type'] ?? null;
+        $detailId = $snapshot['detail_id'] ?? null;
+
+        if ((! $type || ! $detailId) && ! empty($snapshot['item_id'])) {
+            $item = DB::table('usulan_belanja_items')->where('id', $snapshot['item_id'])->first(['detail_type', 'detail_id']);
+            $type = $type ?: $item?->detail_type;
+            $detailId = $detailId ?: $item?->detail_id;
+        }
+        if (! isset($tables[$type]) || ! $detailId) {
+            return null;
+        }
+
+        $row = DB::table($tables[$type])->where('id', $detailId)->first(
+            $type === 'pegawai' ? ['nama_pegawai', 'jabatan'] : ['nama_barang']
+        );
+
+        return $type === 'pegawai'
+            ? ($row->nama_pegawai ?? $row->jabatan ?? null)
+            : ($row->nama_barang ?? null);
     }
 
     private function spjHasPayment(Spj $spj): bool

@@ -255,6 +255,35 @@ class WorkflowApprovalController extends Controller
         $currentPosition = $approval->position
             ?? $approval->validatorUser?->position
             ?? $approval->workflowInstance?->currentPosition;
+        $pengusuls = collect();
+        if ($canManageHeader) {
+            $pengusulQuery = User::query();
+            if (auth()->user()->hasRole('Super Admin')) {
+                $pengusulQuery->where(function (Builder $query) use ($rkbu) {
+                    $query->where(fn (Builder $operators) => $operators
+                        ->where('status_user', 'aktif')
+                        ->whereHas('roles', fn (Builder $roles) => $roles->where('nama_role', 'Operator')))
+                        ->orWhere('id', $rkbu->created_by);
+                });
+            } else {
+                $pengusulQuery->where('unit_id', $rkbu->unit_id)
+                    ->where(function (Builder $query) use ($rkbu) {
+                        $query->where('id', $rkbu->created_by)
+                            ->orWhere(fn (Builder $active) => $active->where('status_user', 'aktif')
+                                ->whereHas('assignments', fn (Builder $assignment) => $assignment->where('is_active', true)
+                                    ->whereDate('tanggal_mulai', '<=', today())
+                                    ->where(fn (Builder $dates) => $dates->whereNull('tanggal_selesai')->orWhereDate('tanggal_selesai', '>=', today()))));
+                    });
+            }
+            $pengusuls = $pengusulQuery
+                ->with([
+                    'unit',
+                    'assignments' => fn ($query) => $query->with('position')->where('is_active', true)
+                        ->whereDate('tanggal_mulai', '<=', today())
+                        ->where(fn ($dates) => $dates->whereNull('tanggal_selesai')->orWhereDate('tanggal_selesai', '>=', today())),
+                ])
+                ->orderBy('nama')->get(['id', 'nama', 'unit_id']);
+        }
         $nextStep = $approval->workflowStep
             ? WorkflowStep::query()
             ->where('workflow_id', $approval->workflowStep->workflow_id)
@@ -285,6 +314,7 @@ class WorkflowApprovalController extends Controller
             'canEdit' => $canEditRkbu,
             'canEditHeader' => $canEditRkbu && $canEditHeader,
             'canManageHeader' => $canManageHeader,
+            'canSelectAllOperators' => auth()->user()->hasRole('Super Admin'),
             'headerLocked' => $headerLocked,
             'editHistory' => $editHistory,
             'phaseOrder' => $phaseOrder,
@@ -316,20 +346,7 @@ class WorkflowApprovalController extends Controller
                     ->orderBy('kode_sub_kategori_rkbu')
                     ->get(['id_sub_kategori_rkbu', 'id_kategori_rkbu', 'kode_sub_kategori_rkbu', 'nama_sub_kategori_rkbu'])
                 : collect(),
-            'pengusuls' => $canManageHeader
-                ? User::query()->where('unit_id', $rkbu->unit_id)
-                    ->where(function (Builder $query) use ($rkbu) {
-                        $query->where('id', $rkbu->created_by)
-                            ->orWhere(fn (Builder $active) => $active->where('status_user', 'aktif')
-                                ->whereHas('assignments', fn (Builder $assignment) => $assignment->where('is_active', true)
-                                    ->whereDate('tanggal_mulai', '<=', today())
-                                    ->where(fn (Builder $dates) => $dates->whereNull('tanggal_selesai')->orWhereDate('tanggal_selesai', '>=', today()))));
-                    })
-                    ->with(['assignments' => fn ($query) => $query->with('position')->where('is_active', true)
-                        ->whereDate('tanggal_mulai', '<=', today())
-                        ->where(fn ($dates) => $dates->whereNull('tanggal_selesai')->orWhereDate('tanggal_selesai', '>=', today()))])
-                    ->orderBy('nama')->get(['id', 'nama'])
-                : collect(),
+            'pengusuls' => $pengusuls,
             'nextOfficials' => $nextOfficials,
             'requiresNextOfficial' => $isSuperAdmin && $approval->status === 'pending' && (bool) $nextStep,
             'updateUrl' => route('workflowapproval.update-rkbu', $approval->id),
@@ -732,17 +749,27 @@ class WorkflowApprovalController extends Controller
                 ->whereHas('kategori', fn (Builder $query) => $query->where('id_jenis_kategori_rkbu', $rkbu->jenis_kategori_rkbu_id))
                 ->exists();
             abort_unless($validSubKategori, 422, 'Sub kategori harus sesuai dengan jenis kategori RKBU.');
-            $validPengusul = User::query()->whereKey($validated['created_by'])
-                ->where('unit_id', $rkbu->unit_id)
-                ->where(function (Builder $query) use ($rkbu, $validated) {
-                    $query->where('id', $rkbu->created_by)
-                        ->orWhere(fn (Builder $active) => $active->where('status_user', 'aktif')
-                            ->whereHas('assignments', fn (Builder $assignment) => $assignment->where('is_active', true)
-                                ->whereDate('tanggal_mulai', '<=', today())
-                                ->where(fn (Builder $dates) => $dates->whereNull('tanggal_selesai')->orWhereDate('tanggal_selesai', '>=', today()))));
-                })
-                ->exists();
-            abort_unless($validPengusul, 422, 'Pengusul harus merupakan pejabat aktif pada hirarki unit RKBU ini.');
+            $pengusulQuery = User::query()->whereKey($validated['created_by']);
+            if (auth()->user()->hasRole('Super Admin')) {
+                $validPengusul = $pengusulQuery->where(function (Builder $query) use ($rkbu) {
+                    $query->where(fn (Builder $operators) => $operators
+                        ->where('status_user', 'aktif')
+                        ->whereHas('roles', fn (Builder $roles) => $roles->where('nama_role', 'Operator')))
+                        ->orWhere('id', $rkbu->created_by);
+                })->exists();
+                abort_unless($validPengusul, 422, 'Pengusul harus merupakan akun aktif dengan role Operator.');
+            } else {
+                $validPengusul = $pengusulQuery->where('unit_id', $rkbu->unit_id)
+                    ->where(function (Builder $query) use ($rkbu) {
+                        $query->where('id', $rkbu->created_by)
+                            ->orWhere(fn (Builder $active) => $active->where('status_user', 'aktif')
+                                ->whereHas('assignments', fn (Builder $assignment) => $assignment->where('is_active', true)
+                                    ->whereDate('tanggal_mulai', '<=', today())
+                                    ->where(fn (Builder $dates) => $dates->whereNull('tanggal_selesai')->orWhereDate('tanggal_selesai', '>=', today()))));
+                    })
+                    ->exists();
+                abort_unless($validPengusul, 422, 'Pengusul harus merupakan pejabat aktif pada hirarki unit RKBU ini.');
+            }
         }
 
         $snapshot = fn () => $rkbuDetails->map(fn ($detail) => [

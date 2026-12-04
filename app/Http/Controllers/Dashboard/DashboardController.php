@@ -7,6 +7,7 @@ use App\Models\Rkbu\Rkbu;
 use App\Services\Workflow\PaguAnggaranService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class DashboardController extends Controller
 {
@@ -276,13 +277,24 @@ class DashboardController extends Controller
             ];
         })->sortBy('nama_unit')->values();
 
-        $realisasi = (float) DB::table('master_spjs as master')
+        $realisasiQuery = DB::table('master_spjs as master')
             ->join('spjs as spj', 'spj.id', '=', 'master.spj_id')
             ->join('usulan_belanjas as usulan', 'usulan.id', '=', 'spj.usulan_belanja_id')
-            ->where('usulan.tahun_anggaran_id', $tahunAnggaranId)
-            ->whereNotNull('master.tanggal_pembayaran')
-            ->whereNotNull('master.pembayaran')
-            ->sum('master.pembayaran');
+            ->where('usulan.tahun_anggaran_id', $tahunAnggaranId);
+        if (Schema::hasTable('master_spj_payment_transactions')) {
+            $paidTransactions = DB::table('master_spj_payment_transactions')
+                ->select('master_spj_id')
+                ->selectRaw('SUM(amount) as total_amount')
+                ->groupBy('master_spj_id');
+            $realisasiQuery->leftJoinSub($paidTransactions, 'paid_transactions', fn ($join) =>
+                $join->on('paid_transactions.master_spj_id', '=', 'master.id'));
+            $paidAmount = "COALESCE(paid_transactions.total_amount, CASE WHEN LOWER(TRIM(COALESCE(master.status_pembayaran, ''))) IN ('selesai', 'sudah di bayar', 'sudah dibayar') OR LOWER(TRIM(COALESCE(spj.status_spj, ''))) IN ('sudah di bayar', 'sudah dibayar') THEN COALESCE(master.pembayaran, 0) ELSE 0 END)";
+        } else {
+            $paidAmount = "CASE WHEN LOWER(TRIM(COALESCE(master.status_pembayaran, ''))) IN ('selesai', 'sudah di bayar', 'sudah dibayar') OR LOWER(TRIM(COALESCE(spj.status_spj, ''))) IN ('sudah di bayar', 'sudah dibayar') THEN COALESCE(master.pembayaran, 0) ELSE 0 END";
+        }
+        $realisasi = (float) $realisasiQuery
+            ->selectRaw("COALESCE(SUM({$paidAmount}), 0) as total_realisasi")
+            ->value('total_realisasi');
 
         return view('dashboard.dashboard_index', compact(
             'tahunAnggarans',

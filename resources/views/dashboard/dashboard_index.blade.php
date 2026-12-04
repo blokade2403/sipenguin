@@ -223,7 +223,7 @@
                                     <span class="fw-semibold text-gray-800">Realisasi pembayaran</span>
                                     <span class="fw-bold text-gray-900 text-nowrap">{{ $rupiah($realisasi) }}</span>
                                 </div>
-                                <div class="text-muted fs-8">Berdasarkan pembayaran yang memiliki tanggal bayar</div>
+                                <div class="text-muted fs-8">Berdasarkan total transaksi pembayaran yang tercatat</div>
                             </div>
                         </div>
 

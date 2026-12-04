@@ -165,5 +165,4 @@
             <!--end::Tables Widget 9-->
         </div>
     </div>
-    @include('components.partials.calender')
 @endsection

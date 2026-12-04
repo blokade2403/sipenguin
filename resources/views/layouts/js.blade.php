@@ -2,7 +2,7 @@
      $(document).ready(function() {
 
          let table = $('#kt_customers_table').DataTable({
-             pageLength: 5,
+             pageLength: parseInt($('#customLength').val(), 10) || 5,
              searching: true,
              paging: true,
              ordering: true,
@@ -140,20 +140,47 @@
 </script>
 
 <script>
-$(document).ready(function () {
-    $('#kt_modal_new_target').on('shown.bs.modal', function () {
-        $(this).find('select[data-control="select2"]').each(function () {
+$(function () {
+    if (!$.fn.select2) return;
 
-            // Hancurkan jika sudah pernah diinisialisasi
-            if ($(this).hasClass("select2-hidden-accessible")) {
-                $(this).select2('destroy');
-            }
+    function initSearchableSelects(root) {
+        const $root = $(root || document);
+        const $selects = $root.is('select')
+            ? $root.add($root.find('select'))
+            : $root.find('select');
 
-            $(this).select2({
-                dropdownParent: $('#kt_modal_new_target'),
-                width: '100%'
+        $selects.each(function () {
+            const $select = $(this);
+            // DataTables manages its own page-length dropdown; wrapping it in
+            // Select2 creates overlapping native and custom option menus.
+            if ($select.is('[data-no-select2], .no-select2')
+                || $select.closest('.dataTables_length, .dt-length').length
+                || $select.hasClass('select2-hidden-accessible')) return;
+
+            const modal = $select.closest('.modal');
+            const placeholder = $select.attr('data-placeholder') || $select.find('option[value=""]').first().text().trim();
+            const options = {
+                width: '100%',
+                minimumResultsForSearch: 0
+            };
+
+            if (placeholder) options.placeholder = placeholder;
+            if (modal.length) options.dropdownParent = modal;
+
+            $select.select2(options);
+        });
+    }
+
+    initSearchableSelects(document);
+
+    // Initialize selects added later by AJAX, modal forms, or repeatable fields.
+    const observer = new MutationObserver(function (mutations) {
+        mutations.forEach(function (mutation) {
+            mutation.addedNodes.forEach(function (node) {
+                if (node.nodeType === Node.ELEMENT_NODE) initSearchableSelects(node);
             });
         });
     });
+    observer.observe(document.body, { childList: true, subtree: true });
 });
 </script>
