@@ -4,6 +4,7 @@ namespace App\Models\UsulanBelanja;
 
 use App\Models\MasterBackend\SettingInput\TahunAnggaran;
 use App\Models\Rkbu\Rkbu;
+use App\Models\WorkFlow\WorkflowInstance;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -102,7 +103,7 @@ class UsulanBelanja extends Model
     public function workflowInstance(): BelongsTo
     {
         return $this->belongsTo(
-            \App\Models\Workflow\WorkflowInstance::class,
+            WorkflowInstance::class,
             'workflow_instance_id',
             'id'
         );
