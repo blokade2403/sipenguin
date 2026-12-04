@@ -29,8 +29,8 @@
                     <div class="rkbu-filter-layout mb-5 {{ auth()->user()->hasRole('Super Admin') ? 'rkbu-filter-layout--admin' : '' }}">
                         <div class="rkbu-filter-field">
                             <label for="pegawai-filter-sumber-dana" class="form-label">Sumber Dana</label>
-                            <select id="pegawai-filter-sumber-dana" class="form-select">
-                                <option value="">Semua Sumber Dana</option>
+                            <select id="pegawai-filter-sumber-dana" class="form-select" autocomplete="off">
+                                <option value="" selected>Semua Sumber Dana</option>
                                 @foreach ($sumber_dana as $sumberDana)
                                     <option value="{{ $sumberDana->id_sumber_dana }}">{{ $sumberDana->nama_sumber_dana }}</option>
                                 @endforeach
@@ -40,7 +40,7 @@
                             <label for="pegawai-filter-subkategori" class="form-label">Subkategori RKBU</label>
                             <select id="pegawai-filter-subkategori" class="form-select" data-control="select2"
                                 data-placeholder="Semua Subkategori RKBU">
-                                <option value="">Semua Subkategori RKBU</option>
+                                <option value="" selected>Semua Subkategori RKBU</option>
                                 @foreach ($sub_kategori_rkbu as $subcategory)
                                     <option value="{{ $subcategory->id_sub_kategori_rkbu }}">
                                         {{ $subcategory->kode_sub_kategori_rkbu }} - {{ $subcategory->nama_sub_kategori_rkbu }}
@@ -51,7 +51,7 @@
                         <div class="rkbu-filter-field">
                             <label for="pegawai-filter-status" class="form-label">Status Approval</label>
                             <select id="pegawai-filter-status" class="form-select">
-                                <option value="">Semua Status</option>
+                                <option value="" selected>Semua Status</option>
                                 @foreach ($approval_statuses as $status => $label)
                                     <option value="{{ $status }}">{{ $label }}</option>
                                 @endforeach
@@ -61,7 +61,7 @@
                         <div class="rkbu-filter-field">
                             <label for="pegawai-filter-pengusul" class="form-label">Nama Pengusul</label>
                             <select id="pegawai-filter-pengusul" class="form-select" data-control="select2" data-placeholder="Semua Pengusul">
-                                <option value="">Semua Pengusul</option>
+                                <option value="" selected>Semua Pengusul</option>
                                 @foreach ($pengusul_options as $pengusul)
                                     <option value="{{ $pengusul->id }}">{{ $pengusul->nama }}{{ $pengusul->username ? ' · '.$pengusul->username : '' }}</option>
                                 @endforeach
@@ -88,6 +88,15 @@
             (() => {
                 const tableSelector = '#rkbupegawai-table';
                 const table = $(tableSelector);
+                let pegawaiInitialResponseHandled = false;
+                table.on('xhr.dt', (event, settings, json, xhr) => {
+                    if (pegawaiInitialResponseHandled) return;
+                    pegawaiInitialResponseHandled = true;
+                    if (!json && xhr && xhr.status >= 500) {
+                        window.setTimeout(() => table.DataTable().ajax.reload(null, false), 500);
+                    }
+                });
+                $('#pegawai-filter-sumber-dana, #pegawai-filter-subkategori, #pegawai-filter-status, #pegawai-filter-pengusul').val('').trigger('change');
                 const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
                 const selectedIds = new Set();
                 const checkboxes = () => table.length && $.fn.DataTable.isDataTable(tableSelector)
@@ -112,12 +121,19 @@
                     data.approval_status = document.getElementById('pegawai-filter-status').value;
                     data.pengusul_id = document.getElementById('pegawai-filter-pengusul')?.value || '';
                 });
+                table.one('init.dt', () => {
+                    const dataTable = table.DataTable();
+                    if (dataTable.rows().count() === 0) {
+                        $('#pegawai-filter-sumber-dana, #pegawai-filter-subkategori, #pegawai-filter-status, #pegawai-filter-pengusul')
+                            .val('').trigger('change');
+                        dataTable.ajax.reload(null, false);
+                    }
+                });
                 table.on('draw.dt', refreshSelection);
                 document.getElementById('pegawai-apply-filter').addEventListener('click', () => table.DataTable().ajax.reload());
                 document.getElementById('pegawai-reset-filter').addEventListener('click', () => {
-                    ['pegawai-filter-sumber-dana', 'pegawai-filter-subkategori', 'pegawai-filter-status', 'pegawai-filter-pengusul']
-                        .forEach((id) => { document.getElementById(id).value = ''; });
-                    $('#pegawai-filter-subkategori').trigger('change');
+                    $('#pegawai-filter-sumber-dana, #pegawai-filter-subkategori, #pegawai-filter-status, #pegawai-filter-pengusul')
+                        .val('').trigger('change');
                     table.DataTable().ajax.reload();
                 });
 

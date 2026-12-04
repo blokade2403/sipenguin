@@ -30,11 +30,11 @@
                     @if ($errors->has('file'))
                         <div class="alert alert-danger">{{ $errors->first('file') }}</div>
                     @endif
-                    <form id="modal-filter-form" action="{{ route($routePrefix . '.print') }}" method="GET" class="rkbu-filter-layout mb-5 {{ auth()->user()->hasRole('Super Admin') ? 'rkbu-filter-layout--admin' : '' }}">
+                    <form id="modal-filter-form" action="{{ route($routePrefix . '.print') }}" method="GET" autocomplete="off" class="rkbu-filter-layout mb-5 {{ auth()->user()->hasRole('Super Admin') ? 'rkbu-filter-layout--admin' : '' }}">
                         <div class="rkbu-filter-field">
                             <label for="modal-filter-sumber-dana" class="form-label">Sumber Dana</label>
                             <select id="modal-filter-sumber-dana" name="sumber_dana_id" class="form-select">
-                                <option value="">Semua Sumber Dana</option>
+                                <option value="" selected>Semua Sumber Dana</option>
                                 @foreach ($sumber_dana as $sumberDana)
                                     <option value="{{ $sumberDana->id_sumber_dana }}">{{ $sumberDana->nama_sumber_dana }}</option>
                                 @endforeach
@@ -44,7 +44,7 @@
                             <label for="modal-filter-subkategori" class="form-label">Subkategori RKBU</label>
                             <select id="modal-filter-subkategori" name="sub_kategori_rkbu_id" class="form-select"
                                 data-control="select2" data-placeholder="Semua Subkategori RKBU">
-                                <option value="">Semua Subkategori RKBU</option>
+                                <option value="" selected>Semua Subkategori RKBU</option>
                                 @foreach ($sub_kategori_rkbu as $subKategori)
                                     <option value="{{ $subKategori->id_sub_kategori_rkbu }}">
                                         {{ $subKategori->kode_sub_kategori_rkbu }} - {{ $subKategori->nama_sub_kategori_rkbu }}
@@ -55,7 +55,7 @@
                         <div class="rkbu-filter-field">
                             <label for="modal-filter-status" class="form-label">Status Approval</label>
                             <select id="modal-filter-status" name="approval_status" class="form-select">
-                                <option value="">Semua Status</option>
+                                <option value="" selected>Semua Status</option>
                                 @foreach ($approval_statuses as $status => $label)
                                     <option value="{{ $status }}">{{ $label }}</option>
                                 @endforeach
@@ -65,7 +65,7 @@
                         <div class="rkbu-filter-field">
                             <label for="modal-filter-pengusul" class="form-label">Nama Pengusul</label>
                             <select id="modal-filter-pengusul" class="form-select" data-control="select2" data-placeholder="Semua Pengusul">
-                                <option value="">Semua Pengusul</option>
+                                <option value="" selected>Semua Pengusul</option>
                                 @foreach ($pengusul_options as $pengusul)
                                     <option value="{{ $pengusul->id }}">{{ $pengusul->nama }}{{ $pengusul->username ? ' · '.$pengusul->username : '' }}</option>
                                 @endforeach
@@ -93,6 +93,25 @@
     @include('rkbu.rkbu_modal.modal_show')
     @push('scripts')
         <script>
+            let modalInitialResponseHandled = false;
+            $('#rkbumodalkantor-table').on('xhr.dt', function (event, settings, json, xhr) {
+                if (modalInitialResponseHandled) return;
+                modalInitialResponseHandled = true;
+                if (!json && xhr && xhr.status >= 500) {
+                    window.setTimeout(() => $('#rkbumodalkantor-table').DataTable().ajax.reload(null, false), 500);
+                }
+            });
+
+            $('#modal-filter-sumber-dana, #modal-filter-subkategori, #modal-filter-status, #modal-filter-pengusul').val('').trigger('change');
+
+            $('#rkbumodalkantor-table').one('init.dt', function () {
+                const table = $(this).DataTable();
+                if (table.rows().count() === 0) {
+                    $('#modal-filter-sumber-dana, #modal-filter-subkategori, #modal-filter-status, #modal-filter-pengusul').val('').trigger('change');
+                    table.ajax.reload(null, false);
+                }
+            });
+
             $('#rkbumodalkantor-table').on('preXhr.dt', function (event, settings, data) {
                 data.sumber_dana_id = $('#modal-filter-sumber-dana').val();
                 data.sub_kategori_rkbu_id = $('#modal-filter-subkategori').val();

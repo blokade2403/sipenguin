@@ -84,6 +84,23 @@
     @include('rkbu.rkbu_barjas.modal_show')
     @push('scripts')
         <script>
+            let barjasInitialResponseHandled = false;
+            $('#rkbubarjas-table').on('xhr.dt', function (event, settings, json, xhr) {
+                if (barjasInitialResponseHandled) return;
+                barjasInitialResponseHandled = true;
+                if (!json && xhr && xhr.status >= 500) {
+                    window.setTimeout(() => $('#rkbubarjas-table').DataTable().ajax.reload(null, false), 500);
+                }
+            });
+
+            $('#rkbubarjas-table').one('init.dt', function () {
+                const table = $(this).DataTable();
+                if (table.rows().count() === 0) {
+                    $('#barjas-filter-sumber-dana, #barjas-filter-subkategori, #barjas-filter-status, #barjas-filter-pengusul').val('').trigger('change');
+                    table.ajax.reload(null, false);
+                }
+            });
+
             $('#rkbubarjas-table').on('preXhr.dt', function (event, settings, data) {
                 data.sumber_dana_id = $('#barjas-filter-sumber-dana').val();
                 data.sub_kategori_rkbu_id = $('#barjas-filter-subkategori').val();

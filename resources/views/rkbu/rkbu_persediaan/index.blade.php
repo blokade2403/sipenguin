@@ -26,11 +26,11 @@
                         <div class="alert alert-success">{{ session('success') }}</div>
                     @endif
                     <div class="text-muted small mb-4">Isi file berdasarkan template. Gunakan kode subkategori yang aktif; semua baris akan divalidasi sebelum data disimpan.</div>
-                    <form id="persediaan-filter-form" action="{{ route('rkbu.persediaan.print') }}" method="GET" class="rkbu-filter-layout mb-5 {{ auth()->user()->hasRole('Super Admin') ? 'rkbu-filter-layout--admin' : '' }}">
+                    <form id="persediaan-filter-form" action="{{ route('rkbu.persediaan.print') }}" method="GET" autocomplete="off" class="rkbu-filter-layout mb-5 {{ auth()->user()->hasRole('Super Admin') ? 'rkbu-filter-layout--admin' : '' }}">
                         <div class="rkbu-filter-field">
                             <label for="filter-sumber-dana" class="form-label">Sumber Dana</label>
                             <select id="filter-sumber-dana" name="sumber_dana_id" class="form-select">
-                                <option value="">Semua Sumber Dana</option>
+                                <option value="" selected>Semua Sumber Dana</option>
                                 @foreach ($sumber_dana as $sumberDana)
                                     <option value="{{ $sumberDana->id_sumber_dana }}">
                                         {{ $sumberDana->nama_sumber_dana }}
@@ -42,7 +42,7 @@
                             <label for="persediaan-filter-subkategori" class="form-label">Subkategori RKBU</label>
                             <select id="persediaan-filter-subkategori" name="sub_kategori_rkbu_id" class="form-select"
                                 data-control="select2" data-placeholder="Semua Subkategori RKBU">
-                                <option value="">Semua Subkategori RKBU</option>
+                                <option value="" selected>Semua Subkategori RKBU</option>
                                 @foreach ($sub_kategori_rkbu as $subKategori)
                                     <option value="{{ $subKategori->id_sub_kategori_rkbu }}">
                                         {{ $subKategori->kode_sub_kategori_rkbu }} - {{ $subKategori->nama_sub_kategori_rkbu }}
@@ -53,7 +53,7 @@
                         <div class="rkbu-filter-field">
                             <label for="filter-approval-status" class="form-label">Status Approval</label>
                             <select id="filter-approval-status" name="approval_status" class="form-select">
-                                <option value="">Semua Status</option>
+                                <option value="" selected>Semua Status</option>
                                 @foreach ($approval_statuses as $status => $label)
                                     <option value="{{ $status }}">{{ $label }}</option>
                                 @endforeach
@@ -63,7 +63,7 @@
                         <div class="rkbu-filter-field">
                             <label for="filter-pengusul" class="form-label">Nama Pengusul</label>
                             <select id="filter-pengusul" class="form-select" data-control="select2" data-placeholder="Semua Pengusul">
-                                <option value="">Semua Pengusul</option>
+                                <option value="" selected>Semua Pengusul</option>
                                 @foreach ($pengusul_options as $pengusul)
                                     <option value="{{ $pengusul->id }}">{{ $pengusul->nama }}{{ $pengusul->username ? ' · '.$pengusul->username : '' }}</option>
                                 @endforeach
@@ -96,6 +96,23 @@
     @push('scripts')
         <script>
             const persediaanTable = $('#rkbubarjas-table');
+            let persediaanInitialResponseHandled = false;
+            persediaanTable.on('xhr.dt', function (event, settings, json, xhr) {
+                if (persediaanInitialResponseHandled) return;
+                persediaanInitialResponseHandled = true;
+                if (!json && xhr && xhr.status >= 500) {
+                    window.setTimeout(() => persediaanTable.DataTable().ajax.reload(null, false), 500);
+                }
+            });
+            $('#filter-sumber-dana, #persediaan-filter-subkategori, #filter-approval-status, #filter-pengusul').val('').trigger('change');
+
+            persediaanTable.one('init.dt', function () {
+                const table = persediaanTable.DataTable();
+                if (table.rows().count() === 0) {
+                    $('#filter-sumber-dana, #persediaan-filter-subkategori, #filter-approval-status, #filter-pengusul').val('').trigger('change');
+                    table.ajax.reload(null, false);
+                }
+            });
 
             persediaanTable.on('preXhr.dt', function (event, settings, data) {
                 data.sumber_dana_id = $('#filter-sumber-dana').val();
