@@ -111,19 +111,25 @@
 
             @if($selectedItems->isNotEmpty())
                 <div class="row g-3 mb-4">
-                    <div class="col-md-5">
-                        <label for="selected-items-search" class="form-label">Cari Item Usulan</label>
+                    <div class="col-md-6 d-flex align-items-center">
+                        <div class="ub-page-length">
+                        <label for="selected-items-per-page" class="form-label mb-0 text-nowrap">Tampilkan</label>
+                        <select id="selected-items-per-page" class="form-select form-select-sm ub-per-page-select">
+                            <option value="5" selected>5</option>
+                            <option value="10">10</option>
+                            <option value="25">25</option>
+                            <option value="50">50</option>
+                            <option value="all">Semua</option>
+                        </select>
+                        <span class="text-nowrap">data per halaman</span>
+                        </div>
+                    </div>
+                    <div class="col-md-6 d-flex align-items-center justify-content-md-end gap-2">
+                        <label for="selected-items-search" class="form-label mb-0">Cari:</label>
                         <input type="search"
                                id="selected-items-search"
-                               class="form-control"
+                               class="form-control ub-items-search"
                                placeholder="Nama barang, spesifikasi, atau nomor RKBU">
-                    </div>
-                    <div class="col-md-7 d-flex align-items-end justify-content-md-end">
-                        <span id="selected-items-page-info" class="text-muted"></span>
-                        <div class="d-flex gap-2 ms-3">
-                            <button type="button" id="selected-items-prev" class="btn btn-sm btn-light">Sebelumnya</button>
-                            <button type="button" id="selected-items-next" class="btn btn-sm btn-light">Berikutnya</button>
-                        </div>
                     </div>
                 </div>
             @endif
@@ -298,6 +304,18 @@
                 </table>
             </div>
 
+            @if($selectedItems->isNotEmpty())
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-4" id="selected-items-pagination">
+                    <span id="selected-items-page-info" class="text-muted"></span>
+                    <nav aria-label="Halaman item usulan">
+                        <ul class="pagination pagination-sm mb-0" id="selected-items-page-numbers">
+                            <li class="page-item" id="selected-items-prev-wrap"><button type="button" class="page-link" id="selected-items-prev">Sebelumnya</button></li>
+                            <li class="page-item" id="selected-items-next-wrap"><button type="button" class="page-link" id="selected-items-next">Berikutnya</button></li>
+                        </ul>
+                    </nav>
+                </div>
+            @endif
+
             @if($canEditItemValues && $selectedItems->isNotEmpty())
                 <button type="submit"
                         id="usulan-items-update-submit"
@@ -318,8 +336,8 @@
             @endif
 
             <div class="d-flex justify-content-end mt-6">
-                <div class="table-responsive">
-                    <table class="table table-row-bordered w-auto mb-0">
+                <div class="table-responsive ub-total-wrap">
+                    <table class="table w-auto mb-0 ub-total-table">
                         <tbody>
                             <tr>
                                 <th class="pe-8">Total Usulan Belanja</th>
@@ -399,6 +417,14 @@
     .ub-detail-shell .card-header { border-bottom:1px solid #edf0f5; background:#fbfcfe; }
     .ub-detail-shell .table { --bs-table-bg:transparent; }
     .ub-detail-shell .table-responsive { overflow:auto; border:1px solid #e9eef5; border-radius:12px; }
+    .ub-total-table, .ub-total-table > :not(caption) > * > * { border:0 !important; box-shadow:none !important; }
+    .ub-total-wrap { border:0 !important; border-radius:0 !important; }
+    .ub-per-page-select { width:82px !important; min-width:82px; flex:0 0 82px; }
+    .ub-page-length { display:flex; align-items:center; gap:.5rem; flex:0 0 auto; width:max-content; max-width:100%; white-space:nowrap; }
+    .ub-items-search { width:100%; max-width:none; flex:1 1 auto; }
+    #selected-items-page-numbers .page-link { cursor:pointer; }
+    #selected-items-page-numbers .page-item.active .page-link { color:#fff; background:#009ef7; border-color:#009ef7; }
+    #selected-items-page-numbers .page-item.disabled .page-link { pointer-events:none; }
     .ub-detail-shell .form-control, .ub-detail-shell .form-select { border-radius:8px; }
     .ub-history-card, .ub-decision-card { overflow:hidden; border:1px solid #edf0f5; border-radius:14px; box-shadow:0 4px 16px rgba(31,45,61,.035); }
     .ub-history-card .card-header, .ub-decision-card .card-header { border-bottom:1px solid #edf0f5; background:#f8faff; }
@@ -406,6 +432,7 @@
     .ub-section-mark { display:inline-grid; place-items:center; width:36px; height:36px; border-radius:11px; background:#eaf3ff; }
     .ub-section-mark-success { background:#e8fff3; }
     @media(max-width:767.98px) { .ub-page-header { align-items:flex-start; flex-direction:column; padding:1rem; } .ub-page-header .card-toolbar { display:flex; flex-wrap:wrap; gap:8px; width:100%; } .ub-overview-top { align-items:flex-start; flex-direction:column; padding:1rem; } .ub-total-highlight { align-items:flex-start; } .ub-overview-grid { grid-template-columns:repeat(2,minmax(0,1fr)); padding:0 .75rem .75rem; } .ub-data-table { min-width:1180px; } }
+    @media(max-width:767.98px) { .ub-page-length { gap:.4rem; } }
     @media(max-width:420px) { .ub-overview-grid { grid-template-columns:1fr; } .ub-number { font-size:1.15rem; } }
 </style>
 
@@ -683,48 +710,70 @@
 
             const selectedRows = Array.from(document.querySelectorAll('.usulan-item-row'));
             const selectedSearch = document.getElementById('selected-items-search');
-            const selectedPerPage = 10;
+            const selectedPerPageControl = document.getElementById('selected-items-per-page');
             let selectedPage = 1;
 
             function renderSelectedItems() {
                 if (!selectedSearch) return;
 
+                const perPageValue = selectedPerPageControl?.value || '5';
+                const selectedPerPage = perPageValue === 'all' ? Infinity : Number(perPageValue);
                 const search = selectedSearch.value.trim().toLocaleLowerCase('id-ID');
                 const filteredRows = selectedRows.filter(function (row) {
                     return row.textContent.toLocaleLowerCase('id-ID').includes(search);
                 });
-                const pageCount = Math.max(1, Math.ceil(filteredRows.length / selectedPerPage));
+                const pageCount = Math.max(1, Number.isFinite(selectedPerPage) ? Math.ceil(filteredRows.length / selectedPerPage) : 1);
                 selectedPage = Math.min(selectedPage, pageCount);
 
                 selectedRows.forEach(row => row.hidden = true);
                 filteredRows
-                    .slice((selectedPage - 1) * selectedPerPage, selectedPage * selectedPerPage)
+                    .slice(Number.isFinite(selectedPerPage) ? (selectedPage - 1) * selectedPerPage : 0,
+                        Number.isFinite(selectedPerPage) ? selectedPage * selectedPerPage : filteredRows.length)
                     .forEach(row => row.hidden = false);
 
                 const pageInfo = document.getElementById('selected-items-page-info');
                 const previous = document.getElementById('selected-items-prev');
                 const next = document.getElementById('selected-items-next');
+                const pageNumbers = document.getElementById('selected-items-page-numbers');
                 if (pageInfo) {
                     pageInfo.textContent = filteredRows.length
-                        ? `Menampilkan ${(selectedPage - 1) * selectedPerPage + 1}-${Math.min(selectedPage * selectedPerPage, filteredRows.length)} dari ${filteredRows.length} item`
+                        ? `Menampilkan ${(selectedPage - 1) * (Number.isFinite(selectedPerPage) ? selectedPerPage : filteredRows.length) + 1}-${Math.min(Number.isFinite(selectedPerPage) ? selectedPage * selectedPerPage : filteredRows.length, filteredRows.length)} dari ${filteredRows.length} item`
                         : 'Tidak ada item yang sesuai.';
                 }
-                if (previous) {
-                    previous.disabled = selectedPage === 1;
-                    previous.hidden = pageCount === 1;
+                if (pageNumbers) {
+                    pageNumbers.querySelectorAll('.selected-page-number').forEach(item => item.remove());
+                    for (let page = 1; page <= pageCount; page++) {
+                        const item = document.createElement('li');
+                        item.className = `page-item selected-page-number${page === selectedPage ? ' active' : ''}`;
+                        const button = document.createElement('button');
+                        button.type = 'button';
+                        button.className = 'page-link';
+                        button.textContent = page;
+                        button.setAttribute('aria-label', `Halaman ${page}`);
+                        button.addEventListener('click', function () {
+                            selectedPage = page;
+                            renderSelectedItems();
+                        });
+                        item.appendChild(button);
+                        pageNumbers.insertBefore(item, document.getElementById('selected-items-next-wrap'));
+                    }
                 }
-                if (next) {
-                    next.disabled = selectedPage === pageCount;
-                    next.hidden = pageCount === 1;
+                if (previous && next) {
+                    previous.parentElement.classList.toggle('disabled', selectedPage === 1);
+                    next.parentElement.classList.toggle('disabled', selectedPage === pageCount);
                 }
             }
 
+            selectedPerPageControl?.addEventListener('change', function () {
+                selectedPage = 1;
+                renderSelectedItems();
+            });
             selectedSearch?.addEventListener('input', function () {
                 selectedPage = 1;
                 renderSelectedItems();
             });
             document.getElementById('selected-items-prev')?.addEventListener('click', function () {
-                selectedPage--;
+                selectedPage = Math.max(1, selectedPage - 1);
                 renderSelectedItems();
             });
             document.getElementById('selected-items-next')?.addEventListener('click', function () {
