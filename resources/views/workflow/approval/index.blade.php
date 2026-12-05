@@ -18,13 +18,14 @@
         </div>
         <div class="row gy-5 g-xl-8">
             <div class="col-xl-12">
-                <div class="card card-xl-stretch mb-5 mb-xl-8">
+                <div class="card card-xl-stretch mb-5 mb-xl-8"> 
                     <div class="card-header border-0 pt-5">
                         <h3 class="card-title align-items-start flex-column">
                             <span class="card-label fw-bolder fs-3 mb-1">Approval RKBU</span>
                         </h3>
-                        <div class="card-toolbar d-flex flex-wrap align-items-center gap-2">
-                            <select id="approval-module-filter" class="form-select form-select-sm w-auto" data-control="select2">
+                        <div class="card-toolbar approval-card-toolbar d-flex flex-wrap align-items-center gap-2">
+                            <div class="approval-filter-panel">
+                            <select id="approval-module-filter" class="form-select form-select-sm w-100" data-control="select2">
                                 <option value="all" {{ $module === 'all' ? 'selected' : '' }}>Semua Menu</option>
                                 <option value="barjas" {{ $module === 'barjas' ? 'selected' : '' }}>RKBU Barjas</option>
                                 <option value="pegawai" {{ $module === 'pegawai' ? 'selected' : '' }}>RKBU Pegawai</option>
@@ -33,38 +34,39 @@
                                 <option value="modal-kantor" {{ $module === 'modal-kantor' ? 'selected' : '' }}>RKBU Modal Kantor</option>
                                 <option value="modal-alkes" {{ $module === 'modal-alkes' ? 'selected' : '' }}>RKBU Modal Alkes</option>
                             </select>
-                            <select id="approval-sumber-dana-filter" class="form-select form-select-sm w-auto" data-control="select2">
+                            <select id="approval-sumber-dana-filter" class="form-select form-select-sm w-100" data-control="select2">
                                 <option value="">Semua Sumber Dana</option>
-                                <option value="__none">Sumber Dana Belum Ditentukan</option>
+                                    <option value="__none" {{ request('sumber_dana_id') === '__none' ? 'selected' : '' }}>Sumber Dana Belum Ditentukan</option>
                                 @foreach ($sumberDanas as $sumberDana)
-                                    <option value="{{ $sumberDana->id_sumber_dana }}">{{ $sumberDana->nama_sumber_dana }}</option>
+                                    <option value="{{ $sumberDana->id_sumber_dana }}" {{ request('sumber_dana_id') == $sumberDana->id_sumber_dana ? 'selected' : '' }}>{{ $sumberDana->nama_sumber_dana }}</option>
                                 @endforeach
                             </select>
-                            <select id="approval-sub-kegiatan-filter" class="form-select form-select-sm w-auto" data-control="select2"
+                            <select id="approval-sub-kegiatan-filter" class="form-select form-select-sm w-100" data-control="select2"
                                 data-placeholder="Semua Sub Kegiatan">
                                 <option value="">Semua Sub Kegiatan Saat Ini</option>
                                 @foreach ($subKegiatans as $subKegiatan)
-                                    <option value="{{ $subKegiatan->id_sub_kegiatan }}">
+                                    <option value="{{ $subKegiatan->id_sub_kegiatan }}" {{ request('sub_kegiatan_id') == $subKegiatan->id_sub_kegiatan ? 'selected' : '' }}>
                                         {{ $subKegiatan->kode_sub_kegiatan }} - {{ $subKegiatan->nama_sub_kegiatan }}
                                     </option>
                                 @endforeach
                             </select>
-                            <select id="approval-subkategori-filter" class="form-select form-select-sm w-auto" data-control="select2"
+                            <select id="approval-subkategori-filter" class="form-select form-select-sm w-100" data-control="select2"
                                 data-placeholder="Semua Subkategori RKBU">
                                 <option value="">Semua Subkategori RKBU</option>
                                 @foreach ($subKategoris as $subKategori)
-                                    <option value="{{ $subKategori->id_sub_kategori_rkbu }}">
+                                    <option value="{{ $subKategori->id_sub_kategori_rkbu }}" {{ request('sub_kategori_rkbu_id') == $subKategori->id_sub_kategori_rkbu ? 'selected' : '' }}>
                                         {{ $subKategori->kode_sub_kategori_rkbu }} - {{ $subKategori->nama_sub_kategori_rkbu }}
                                     </option>
                                 @endforeach
                             </select>
-                            <select id="approval-status-filter" class="form-select form-select-sm w-auto" data-control="select2">
-                                <option value="" selected>Semua Status Approval</option>
-                                <option value="pending">Pending</option>
-                                <option value="approved">Disetujui</option>
-                                <option value="rejected">Ditolak</option>
-                                <option value="revision">Revisi</option>
+                            <select id="approval-status-filter" class="form-select form-select-sm w-100" data-control="select2">
+                                <option value="" {{ request('approval_status') ? '' : 'selected' }}>Semua Status Approval</option>
+                                <option value="pending" {{ request('approval_status') === 'pending' ? 'selected' : '' }}>Pending</option>
+                                <option value="approved" {{ request('approval_status') === 'approved' ? 'selected' : '' }}>Disetujui</option>
+                                <option value="rejected" {{ request('approval_status') === 'rejected' ? 'selected' : '' }}>Ditolak</option>
+                                <option value="revision" {{ request('approval_status') === 'revision' ? 'selected' : '' }}>Revisi</option>
                             </select>
+                            </div>
                             @if (auth()->user()->hasRole('Super Admin'))
                                 <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#bulkTaggingModal">
                                     <i class="fas fa-tags me-1"></i> Tagging Massal
@@ -142,6 +144,25 @@
             @include('workflow.approval.bulk_tagging')
         @endif
         <style>
+            .approval-card-toolbar { flex: 0 0 100%; width: 100%; }
+            .approval-filter-panel {
+                display: grid;
+                grid-template-columns: repeat(5, minmax(0, 1fr));
+                gap: .75rem;
+                align-items: center;
+                width: 100%;
+                min-width: 0;
+            }
+            .approval-filter-panel .select2-container { width: 100% !important; min-width: 0; }
+            @media (max-width: 1399.98px) {
+                .approval-filter-panel { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            }
+            @media (max-width: 767.98px) {
+                .approval-filter-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            }
+            @media (max-width: 479.98px) {
+                .approval-filter-panel { grid-template-columns: minmax(0, 1fr); }
+            }
             .approval-hero { position: relative; overflow: hidden; border: 0; border-radius: 1rem; background: linear-gradient(115deg, #f1f7ff 0%, #fff 72%); }
             .approval-hero::after { content: ''; position: absolute; width: 210px; height: 210px; right: -55px; top: -90px; border-radius: 50%; background: rgba(54, 153, 255, .08); pointer-events: none; }
             .approval-hero > .card-body { position: relative; z-index: 1; }
