@@ -231,7 +231,24 @@ class WorkflowApprovalController extends Controller
             ])->values();
         $module = app(WorkflowApprovalDataTable::class)->moduleKey($rkbu, $details);
 
-        $detailRows = $details->map(fn($detail) => $this->approvalRow($module, $detail));
+        $detailRows = $details->map(function ($detail) use ($module, $rkbu) {
+            $row = $this->approvalRow($module, $detail);
+            $row['_meta'] = [
+                'id' => $detail->getKey(),
+                'createdAt' => $detail->created_at?->format('d-m-Y H:i:s'),
+                'requester' => $rkbu->creator?->nama,
+                'unit' => $rkbu->unit?->nama_unit,
+                'rkbuStatus' => $rkbu->status,
+            ];
+            if (in_array($module, ['modal-kantor', 'modal-alkes'], true)) {
+                $routeName = $module === 'modal-alkes'
+                    ? 'rkbu.modal_alkes.analysis-preview'
+                    : 'rkbu.modal_kantor.analysis-preview';
+                $row['Preview Analisa'] = route($routeName, $detail->getKey());
+            }
+
+            return $row;
+        });
         $editableDetails = $canEditRkbu
             ? $details->map(fn($detail) => [
                 'id' => $detail->getKey(),
@@ -306,7 +323,7 @@ class WorkflowApprovalController extends Controller
             'rkbu' => $rkbu,
             'printUrl' => route('workflowapproval.print', $approval->id),
             'module' => app(WorkflowApprovalDataTable::class)->moduleLabel($rkbu, $details),
-            'detailColumns' => $detailRows->isNotEmpty() ? array_keys($detailRows->first()) : [],
+            'detailColumns' => $detailRows->isNotEmpty() ? array_values(array_filter(array_keys($detailRows->first()), fn ($column) => $column !== '_meta')) : [],
             'details' => $detailRows->values(),
             'attachments' => $attachments,
             'catatan' => $approval->catatan,
@@ -1161,6 +1178,11 @@ class WorkflowApprovalController extends Controller
             'modal-kantor', 'modal-alkes' => [
                 'Nama Barang' => 'nama_barang',
                 'Spesifikasi' => 'spesifikasi',
+                'Latar Belakang' => 'latar_belakang',
+                'Pembahasan / Analisis' => 'pembahasan_analisis',
+                'Maksud dan Tujuan' => 'maksud_tujuan',
+                'Target dan Sasaran' => 'target_sasaran',
+                'User / Pengguna' => 'user_pengguna',
                 'Volume 1' => 'volume_1',
                 'Satuan 1' => 'satuan_1',
                 'Volume 2' => 'volume_2',
@@ -1200,6 +1222,10 @@ class WorkflowApprovalController extends Controller
                 'Sisa Volume RKBU' => 'sisa_vol_rkbu',
                 'Sisa Anggaran RKBU' => 'sisa_anggaran_rkbu',
                 'Status Komponen' => 'status_komponen',
+                'Standar Kebutuhan' => 'standar_kebutuhan',
+                'Eksisting' => 'eksisting',
+                'Kondisi Baik' => 'kondisi_baik',
+                'Kondisi Rusak Berat' => 'kondisi_rusak_berat',
             ],
         };
 

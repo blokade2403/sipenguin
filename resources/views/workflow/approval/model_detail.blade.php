@@ -10,10 +10,30 @@
     #modalDetailApproval .approval-info-card th { width: 38%; color: #78849a; font-weight: 600; }
     #modalDetailApproval .approval-info-card td { color: #27364b; font-weight: 600; overflow-wrap: anywhere; }
     #modalDetailApproval .approval-info-card th, #modalDetailApproval .approval-info-card td { padding: .65rem .4rem; border-color: #eef1f5; }
+    #modalDetailApproval .approval-summary-item { height: 100%; padding: 1rem 1.1rem; border: 1px solid #e7ecf3; border-radius: .75rem; background: #fff; }
+    #modalDetailApproval .approval-summary-label { margin-bottom: .35rem; color: #78849a; font-size: .85rem; font-weight: 600; }
+    #modalDetailApproval .approval-summary-value { color: #27364b; font-weight: 700; overflow-wrap: anywhere; }
     #modalDetailApproval .approval-data-section, #modalDetailApproval .approval-note-card { padding: 1.15rem; border: 1px solid #e7ecf3; border-radius: .8rem; background: #fff; }
     #modalDetailApproval .approval-data-section .table-responsive { border: 1px solid #e7ecf3; border-radius: .6rem; }
     #modalDetailApproval .approval-data-section table { margin: 0; min-width: 600px; }
     #modalDetailApproval .approval-data-section thead th { background: #f5f8fc; color: #59677c; white-space: nowrap; }
+    #modalDetailApproval .approval-component-card { overflow: hidden; border: 1px solid #e7ecf3; border-radius: .85rem; background: #fff; }
+    #modalDetailApproval .approval-component-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 1.1rem 1.25rem; border-bottom: 1px solid #e8edf5; }
+    #modalDetailApproval .approval-component-name { margin: 0; color: #26334a; font-size: 1.05rem; font-weight: 700; }
+    #modalDetailApproval .approval-component-date { margin-top: .25rem; color: #98a1b3; font-size: .8rem; }
+    #modalDetailApproval .approval-analysis { padding: 1rem 1.25rem; background: #f8fbff; border-bottom: 1px solid #edf1f6; }
+    #modalDetailApproval .approval-analysis-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 0 0 .85rem; color: #26334a; font-weight: 700; }
+    #modalDetailApproval .approval-analysis-row { margin: .55rem 0; color: #4b5568; white-space: pre-line; }
+    #modalDetailApproval .approval-analysis-row strong { color: #26334a; }
+    #modalDetailApproval .approval-component-content { padding: 1.1rem 1.25rem; }
+    #modalDetailApproval .approval-component-spec { margin-bottom: 1rem; color: #4b5568; white-space: pre-line; }
+    #modalDetailApproval .approval-component-spec strong { color: #26334a; }
+    #modalDetailApproval .approval-component-group { margin-top: .85rem; padding: .15rem 0 .15rem .9rem; border-left: 4px solid #f5bd16; color: #4b5568; }
+    #modalDetailApproval .approval-component-group.group-location { border-color: #36a3ff; }
+    #modalDetailApproval .approval-component-group.group-requester { border-color: #f1416c; }
+    #modalDetailApproval .approval-component-group p { margin: .2rem 0; }
+    #modalDetailApproval .approval-component-balance { margin-top: 1rem; padding: .75rem 1rem; border: 1px dashed #f5bd16; border-radius: .6rem; background: #fff8dd; color: #4b5568; }
+    #modalDetailApproval .approval-component-balance p { margin: .2rem 0; }
     #modalDetailApproval #rkbu-edit-panel { border: 1px solid #dce8f8 !important; border-radius: .9rem !important; padding: 1.25rem !important; background: #f8fbff; }
     #modalDetailApproval #rkbu-edit-panel > h5 { color: #263f64; }
     #modalDetailApproval .rkbu-edit-detail { border: 1px solid #e2eaf4; border-radius: .75rem; box-shadow: 0 .2rem .8rem rgba(31, 41, 55, .04); }
@@ -70,41 +90,24 @@
                 <section class="mb-5">
                     <h5 class="approval-section-title"><i class="fas fa-info-circle"></i>Ringkasan Approval</h5>
                     <div class="row g-3">
-                        <div class="col-lg-6">
-                            <div class="approval-info-card">
-                                <table class="table table-sm">
-                                    <tbody>
-                                        <tr><th>Nomor RKBU</th><td id="detail_nomor_rkbu"></td></tr>
-                                        <tr><th>Unit</th><td id="detail_unit"></td></tr>
-                                        <tr><th>Sumber Dana</th><td id="detail_sumber_dana"></td></tr>
-                                        <tr><th>Tahun</th><td id="detail_tahun"></td></tr>
-                                        <tr><th>Status Workflow</th><td id="detail_status"></td></tr>
-                                    </tbody>
-                                </table>
-                            </div>
+                        <div class="col-sm-6 col-xl-3">
+                            <div class="approval-summary-item"><div class="approval-summary-label">Nomor RKBU</div><div class="approval-summary-value" id="detail_nomor_rkbu"></div></div>
                         </div>
-                        <div class="col-lg-6">
-                            <div class="approval-info-card">
-                                <table class="table table-sm">
-                                    <tbody>
-                                        <tr><th>Validator</th><td id="detail_validator"></td></tr>
-                                        <tr><th>Step</th><td id="detail_step"></td></tr>
-                                        <tr><th>Tanggal Dibuat</th><td id="detail_tanggal"></td></tr>
-                                    </tbody>
-                                </table>
-                            </div>
+                        <div class="col-sm-6 col-xl-3">
+                            <div class="approval-summary-item"><div class="approval-summary-label">Unit</div><div class="approval-summary-value" id="detail_unit"></div></div>
+                        </div>
+                        <div class="col-sm-6 col-xl-3">
+                            <div class="approval-summary-item"><div class="approval-summary-label">Sumber Dana</div><div class="approval-summary-value" id="detail_sumber_dana"></div></div>
+                        </div>
+                        <div class="col-sm-6 col-xl-3">
+                            <div class="approval-summary-item"><div class="approval-summary-label">Tanggal Dibuat</div><div class="approval-summary-value" id="detail_tanggal"></div></div>
                         </div>
                     </div>
                 </section>
 
                 <section class="approval-data-section mb-5">
                     <h5 class="approval-section-title"><i class="fas fa-boxes"></i>Detail <span id="detail_module"></span></h5>
-                    <div class="table-responsive">
-                        <table class="table table-hover table-striped align-middle">
-                            <thead id="theadDetailApproval"></thead>
-                            <tbody id="tbodyBarang"></tbody>
-                        </table>
-                    </div>
+                    <div id="approval-component-list" class="d-flex flex-column gap-4"></div>
                 </section>
 
                 <div id="rkbu-edit-panel" class="mb-5" style="display: none;">

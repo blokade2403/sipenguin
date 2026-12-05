@@ -279,19 +279,15 @@
 
     $('#detail_sumber_dana').text(res.rkbu?.sumber_dana?.nama_sumber_dana ?? '-');
 
-    $('#detail_tahun').text(res.rkbu?.tahun_anggaran?.nama_tahun_anggaran ?? '-');
-
-    $('#detail_validator').text(res.approval?.validatorRole?.nama_validator ?? '-');
-
-    $('#detail_step').text(res.approval?.workflowStep?.level_jabatan ?? '-');
-
-    $('#detail_status').html(
-        `<span class="badge badge-warning">
-            ${res.approval?.workflowInstance?.status ?? '-'}
-        </span>`
-    );
-
-    $('#detail_tanggal').text(res.approval?.created_at ?? '-');
+    const approvalCreatedAt = res.approval?.created_at ? new Date(res.approval.created_at) : null;
+    const formattedApprovalDate = approvalCreatedAt && !Number.isNaN(approvalCreatedAt.getTime())
+        ? new Intl.DateTimeFormat('id-ID', {
+            dateStyle: 'long',
+            timeStyle: 'short',
+            timeZone: 'Asia/Jakarta'
+        }).format(approvalCreatedAt)
+        : '-';
+    $('#detail_tanggal').text(formattedApprovalDate);
     $('#approval-print-pdf').attr('href', res.printUrl || '#')
         .toggleClass('disabled', !res.printUrl)
         .attr('aria-disabled', res.printUrl ? 'false' : 'true');
@@ -300,28 +296,93 @@
 
     $('#detail_module').text(res.module || '');
     const columns = res.detailColumns || [];
-    const header = $('<tr>');
-    $('<th>').text('No').appendTo(header);
-    columns.forEach(function(column) {
-        $('<th>').text(column).appendTo(header);
-    });
-    $('#theadDetailApproval').empty().append(header);
+    const componentList = $('#approval-component-list').empty();
+    const analysisLabels = ['Latar Belakang', 'Pembahasan / Analisis', 'Maksud dan Tujuan', 'Target dan Sasaran', 'Standar Kebutuhan', 'Eksisting', 'Kondisi Baik', 'Kondisi Rusak Berat', 'User / Pengguna'];
+    const groupedLabels = ['Nama Barang', 'Nama Pegawai', 'Spesifikasi', 'Jumlah Volume', 'Volume 1', 'Satuan 1', 'Volume 2', 'Satuan 2', 'Harga Satuan', 'PPN (%)', 'Total Anggaran', 'Penempatan', 'Rating', 'Link E-Katalog', 'Keterangan Status', 'Status Komponen', 'Stok', 'Rata-rata Pemakaian', 'Kebutuhan per Bulan', 'Buffer', 'Pengadaan Sebelumnya', 'Proyeksi Sisa Stok', 'Kebutuhan + Buffer', 'Kebutuhan Tahun X1', 'Rencana Pengadaan Tahun X1', 'NIP', 'Tempat Lahir', 'Tanggal Lahir', 'Pendidikan', 'Jabatan', 'Status Kawin', 'Nomor Kontrak', 'TMT Pegawai', 'Bulan TMT', 'Tahun TMT', 'Bulan', 'Gaji Pokok', 'Koefisien Gaji', 'Total Gaji Pokok', 'Remunerasi', 'Koefisien Remunerasi', 'Total Remunerasi', 'BPJS Kesehatan (%)', 'BPJS TK (%)', 'BPJS JHT (%)'];
+    const displayValue = function(label, value) {
+        if (value === null || value === undefined || value === '') return '-';
+        if (/Anggaran|Harga|Gaji|Remunerasi/i.test(label) && !Number.isNaN(Number(value))) {
+            return 'Rp ' + Number(value).toLocaleString('id-ID');
+        }
+        return String(value);
+    };
+    const appendLine = function(target, label, value, strongValue) {
+        const line = $('<p>');
+        $('<strong>').text(label + ': ').appendTo(line);
+        if (strongValue) $('<strong>').text(displayValue(label, value)).appendTo(line);
+        else line.append(document.createTextNode(displayValue(label, value)));
+        target.append(line);
+    };
+    (res.details || []).forEach(function(item) {
+        const meta = item._meta || {};
+        const card = $('<article class="approval-component-card">');
+        const heading = $('<header class="approval-component-heading">').appendTo(card);
+        const headingText = $('<div>').appendTo(heading);
+        $('<h6 class="approval-component-name">').text(item['Nama Barang'] || item['Nama Pegawai'] || 'Komponen RKBU').appendTo(headingText);
+        $('<div class="approval-component-date">').text(meta.createdAt ? 'Dibuat: ' + meta.createdAt : '').appendTo(headingText);
+        if (item['Preview Analisa']) {
+            $('<a class="btn btn-light-primary flex-shrink-0">')
+                .attr('href', item['Preview Analisa']).attr('target', '_blank').attr('rel', 'noopener')
+                .html('<i class="fas fa-eye me-2"></i>Preview Analisa').appendTo(heading);
+        }
 
-    const body = $('#tbodyBarang').empty();
-    (res.details || []).forEach(function(item, index) {
-        const row = $('<tr>');
-        $('<td>').text(index + 1).appendTo(row);
-        columns.forEach(function(column) {
-            const value = item[column];
-            const isAmount = /Anggaran|Harga|Gaji|Remunerasi/i.test(column);
-            const displayValue = value === null || value === undefined || value === ''
-                ? '-'
-                : (isAmount && !Number.isNaN(Number(value))
-                    ? Number(value).toLocaleString('id-ID')
-                    : value);
-            $('<td>').text(displayValue).appendTo(row);
+        const analysisEntries = analysisLabels.filter(function(label) { return item[label] !== undefined && item[label] !== null && item[label] !== ''; });
+        if (analysisEntries.length) {
+            const analysis = $('<section class="approval-analysis">').appendTo(card);
+            $('<div class="approval-analysis-heading">').text('Analisis Kebutuhan RKBU').appendTo(analysis);
+            analysisEntries.forEach(function(label) {
+                const line = $('<div class="approval-analysis-row">');
+                $('<strong>').text(label + ': ').appendTo(line);
+                line.append(document.createTextNode(displayValue(label, item[label])));
+                analysis.append(line);
+            });
+        }
+
+        const content = $('<div class="approval-component-content">').appendTo(card);
+        if (item['Spesifikasi']) {
+            const spec = $('<div class="approval-component-spec">').appendTo(content);
+            $('<strong>').text('Spesifikasi Barang: ').appendTo(spec);
+            spec.append(document.createTextNode(displayValue('Spesifikasi', item['Spesifikasi'])));
+        }
+        const amountGroup = $('<div class="approval-component-group">').appendTo(content);
+        ['Jumlah Volume', 'Volume 1', 'Satuan 1', 'Volume 2', 'Satuan 2', 'Harga Satuan', 'PPN (%)', 'Total Anggaran'].forEach(function(label) {
+            if (item[label] !== undefined && item[label] !== null && item[label] !== '') appendLine(amountGroup, label === 'Jumlah Volume' ? 'Quantity' : label, item[label], label === 'Total Anggaran');
         });
-        body.append(row);
+        if (amountGroup.children().length === 0) amountGroup.remove();
+
+        const locationGroup = $('<div class="approval-component-group group-location">').appendTo(content);
+        ['Penempatan', 'Rating', 'Keterangan Status'].forEach(function(label) {
+            if (item[label] !== undefined && item[label] !== null && item[label] !== '') appendLine(locationGroup, label, item[label]);
+        });
+        appendLine(locationGroup, 'ID RKBU', res.rkbu?.id || meta.id || '-');
+
+        if (item['Status Komponen']) {
+            const statusGroup = $('<div class="approval-component-group group-location">').css({ border: '1px dashed #dce3ed', borderRadius: '.6rem', padding: '.75rem 1rem' }).appendTo(content);
+            $('<strong class="text-primary d-block">').text(item['Status Komponen']).appendTo(statusGroup);
+            $('<small class="text-muted">').text('Status Komponen').appendTo(statusGroup);
+        }
+
+        const requesterGroup = $('<div class="approval-component-group group-requester">').appendTo(content);
+        appendLine(requesterGroup, 'Pengusul', meta.requester || '-');
+        appendLine(requesterGroup, 'Unit', meta.unit || '-');
+        appendLine(requesterGroup, 'Status RKBU', meta.rkbuStatus || res.rkbu?.status || '-');
+
+        const balanceLabels = ['Sisa Volume RKBU', 'Sisa Anggaran RKBU'];
+        if (balanceLabels.some(function(label) { return item[label] !== undefined && item[label] !== null && item[label] !== ''; })) {
+            const balance = $('<div class="approval-component-balance">').appendTo(content);
+            balanceLabels.forEach(function(label) {
+                if (item[label] !== undefined && item[label] !== null && item[label] !== '') appendLine(balance, label, item[label], label === 'Sisa Anggaran RKBU');
+            });
+        }
+
+        const extraLabels = columns.filter(function(label) {
+            return !analysisLabels.includes(label) && !groupedLabels.includes(label) && !['Sisa Volume RKBU', 'Sisa Anggaran RKBU', 'Preview Analisa'].includes(label);
+        });
+        if (extraLabels.length) {
+            const extra = $('<div class="approval-component-group group-location">').appendTo(content);
+            extraLabels.forEach(function(label) { appendLine(extra, label, item[label]); });
+        }
+        componentList.append(card);
     });
 
     $('#btnEditRkbu').toggle(Boolean(res.canEdit));
