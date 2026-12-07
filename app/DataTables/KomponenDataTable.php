@@ -189,6 +189,9 @@ class KomponenDataTable extends DataTable
         // ambil kolom yang dipakai
         return $model
             ->newQuery()
+            ->when(request('id_jenis_kategori_rkbu'), function ($query, $jenisKategoriId) {
+                $query->where('id_jenis_kategori_rkbu', $jenisKategoriId);
+            })
             ->select(
                 'id_komponen',
                 'kode_barang',
@@ -206,7 +209,7 @@ class KomponenDataTable extends DataTable
         return $this->builder()
             ->setTableId('komponen-table')
             ->columns($this->getColumns())
-            ->minifiedAjax()
+            ->minifiedAjax('', "data.id_jenis_kategori_rkbu = $('#komponen-jenis-kategori-filter').val();")
             ->responsive(true);
     }
 

@@ -271,6 +271,8 @@ Route::middleware('auth')->group(function () {
     Route::prefix('setting-input')->group(function () {
         Route::resource('tahun_anggarans', TahunAnggaranController::class);
         Route::resource('tanggal_perencanaans', TanggalPerencanaController::class)->except(['create', 'edit', 'show']);
+        Route::get('komponens/template', [KomponenController::class, 'template'])->name('komponens.template');
+        Route::post('komponens/import', [KomponenController::class, 'import'])->name('komponens.import');
         Route::resource('komponens', KomponenController::class);
         Route::resource('uraian_satus', UraianSatuController::class);
         Route::resource('uraian_duas', UraianDuaController::class);
