@@ -319,10 +319,18 @@ class KomponenController extends Controller
 
 
         // dd($komponen);
-        $komponen->update($request->all());
+        $komponen->update($request->only([
+            'id_jenis_kategori_rkbu',
+            'kode_barang',
+            'kode_komponen',
+            'nama_barang',
+            'satuan',
+            'spek',
+            'harga_barang',
+        ]));
 
         // Redirect ke halaman yang diinginkan dengan pesan sukses
-        return redirect()->route('komponens.index')->with('success', 'Data komponen berhasil ditambahkan.');
+        return redirect()->route('komponens.index')->with('success', 'Data komponen berhasil diperbarui.');
     }
 
     /**
@@ -333,6 +341,6 @@ class KomponenController extends Controller
         $komponen->delete();
 
         return redirect()->route('komponens.index')
-            ->with('success', 'Komponen deleted successfully.');
+            ->with('success', 'Komponen berhasil dihapus.');
     }
 }

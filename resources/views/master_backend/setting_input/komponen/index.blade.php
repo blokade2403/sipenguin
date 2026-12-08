@@ -78,6 +78,41 @@
             $(document).on('change', '#komponen-jenis-kategori-filter', function () {
                 $('#komponen-table').DataTable().ajax.reload();
             });
+
+            // Tombol ada di baris DataTables yang dirender ulang melalui AJAX.
+            $(document).on('click', '.btn-edit-komponen', function () {
+                const button = $(this);
+                const modal = $('#modalEditKomponen');
+
+                $('#formEditKomponen').attr('action', button.data('update-url'));
+                $('#edit_id_jenis_kategori_rkbu').val(button.data('category')).trigger('change');
+                $('#edit_nama_barang').val(button.data('name'));
+                $('#edit_kode_barang').val(button.data('kode-barang'));
+                $('#edit_kode_komponen').val(button.data('kode-komponen'));
+                $('#edit_satuan').val(button.data('satuan'));
+                $('#edit_harga_barang').val(button.data('harga'));
+                $('#edit_spek').val(button.data('spek'));
+            });
+
+            // Konfirmasi hapus juga dipasang secara delegated agar aktif untuk
+            // semua halaman DataTables dan setelah tabel dimuat ulang.
+            $(document).on('submit', '#komponen-table form.form-delete', function (event) {
+                event.preventDefault();
+
+                const form = this;
+
+                Swal.fire({
+                    title: 'Hapus komponen?',
+                    text: 'Data yang dihapus tidak bisa dikembalikan.',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonText: 'Ya, hapus',
+                    cancelButtonText: 'Batal',
+                    confirmButtonColor: '#d33'
+                }).then((result) => {
+                    if (result.isConfirmed) form.submit();
+                });
+            });
         </script>
     @endpush
 @endsection
