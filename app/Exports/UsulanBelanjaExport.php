@@ -52,6 +52,10 @@ class UsulanBelanjaExport implements FromQuery, WithHeadings, WithMapping, Shoul
             ->leftJoin('spj_details as split', 'split.usulan_belanja_item_id', '=', 'item_usulan.id')
             ->leftJoin('spjs as spj', 'spj.id', '=', 'split.spj_id')
             ->leftJoin('master_spjs as master', 'master.spj_id', '=', 'spj.id')
+            ->leftJoin('workflow_steps as spj_step', 'spj_step.id', '=', 'spj.pengadaan_workflow_step_id')
+            ->leftJoin('positions as spj_position', 'spj_position.id', '=', 'spj_step.position_id')
+            ->leftJoin('roles as spj_role', 'spj_role.id', '=', 'spj_step.role_id')
+            ->leftJoin('validator_roles as spj_validator', 'spj_validator.id', '=', 'spj_step.validator_role_id')
             ->leftJoinSub($spjTotals, 'spj_totals', fn ($join) => $join->on('spj_totals.spj_id', '=', 'spj.id'))
             ->leftJoinSub($assignedVolumes, 'assigned_volumes', fn ($join) => $join->on('assigned_volumes.usulan_belanja_item_id', '=', 'item_usulan.id'))
             ->when($paymentTotals, fn ($query) => $query->leftJoinSub($paymentTotals, 'payment_totals', fn ($join) => $join->on('payment_totals.master_spj_id', '=', 'master.id')))
@@ -146,7 +150,45 @@ class UsulanBelanjaExport implements FromQuery, WithHeadings, WithMapping, Shoul
             ->selectRaw("COALESCE(spj.no_usulan_belanja, '-') as nomor_spj_usulan")
             ->selectRaw("COALESCE(LPAD(CAST(spj.nomor_urut AS CHAR), 2, '0'), '-') as urutan_spj")
             ->selectRaw("COALESCE(NULLIF(spj.no_surat_pesanan, ''), NULLIF(master.no_surat_pesanan, ''), '-') as nomor_sp")
-            ->selectRaw("COALESCE(NULLIF(spj.pengadaan_step, ''), NULLIF(spj.status_spj, ''), 'Belum masuk SPJ') as status_proses_spj")
+            ->selectRaw("CASE
+                WHEN LOWER(TRIM(COALESCE(spj.pengadaan_step, ''))) = 'selesai'
+                    OR LOWER(TRIM(COALESCE(spj.status_spj, ''))) IN ('sudah di bayar', 'sudah dibayar', 'paid')
+                    OR LOWER(TRIM(COALESCE(master.status_pembayaran, ''))) IN ('selesai', 'sudah di bayar', 'sudah dibayar', 'paid')
+                    THEN 'sudah_dibayarkan'
+                WHEN LOWER(TRIM(COALESCE(spj.pengadaan_step, ''))) IN ('input_bast', 'input_tukar_faktur', 'input_penyerahan_spj_admin')
+                    THEN spj.pengadaan_step
+                WHEN spj.pengadaan_workflow_step_id IS NOT NULL
+                    AND LOWER(TRIM(COALESCE(spj.pengadaan_step, ''))) NOT IN ('pembayaran', 'selesai')
+                    THEN CONCAT('validasi_', LOWER(REPLACE(TRIM(COALESCE(
+                        CASE WHEN spj_step.is_pptk_step = 1 THEN 'PPTK' END,
+                        spj_role.nama_role,
+                        spj_validator.nama_validator,
+                        spj_position.level_jabatan,
+                        'Workflow'
+                    )), ' ', '_')))
+                ELSE COALESCE(NULLIF(spj.pengadaan_step, ''), NULLIF(spj.status_spj, ''), 'Belum masuk SPJ')
+            END as status_proses_spj")
+            ->selectSub(
+                Schema::hasTable('pengadaan_workflow_approvals')
+                    ? DB::table('pengadaan_workflow_approvals as approval')
+                        ->whereColumn('approval.spj_id', 'spj.id')
+                        ->whereColumn('approval.workflow_step_id', 'spj.pengadaan_workflow_step_id')
+                        ->orderByDesc('approval.acted_at')
+                        ->select('approval.status')
+                        ->limit(1)
+                    : DB::query()->selectRaw('NULL'),
+                'status_validasi_spj'
+            )
+            ->selectRaw("CASE
+                WHEN LOWER(TRIM(COALESCE(spj_step.is_pptk_step, '0'))) IN ('1', 'true') THEN COALESCE(master.status_verifikasi_pptk, 'Menunggu')
+                WHEN LOWER(TRIM(COALESCE(spj_role.nama_role, spj_validator.nama_validator, spj_position.level_jabatan, ''))) LIKE '%ppbj%' THEN COALESCE(master.status_verifikasi_ppbj, 'Menunggu')
+                WHEN LOWER(TRIM(COALESCE(spj_role.nama_role, spj_validator.nama_validator, spj_position.level_jabatan, ''))) LIKE '%ppk keuangan%' THEN COALESCE(master.status_verifikasi_ppk_keuangan, 'Menunggu')
+                WHEN LOWER(TRIM(COALESCE(spj_role.nama_role, spj_validator.nama_validator, spj_position.level_jabatan, ''))) LIKE '%ppk%' THEN COALESCE(master.status_verifikasi_ppk, 'Menunggu')
+                WHEN LOWER(TRIM(COALESCE(spj_role.nama_role, spj_validator.nama_validator, spj_position.level_jabatan, ''))) LIKE '%verifikator%' THEN COALESCE(master.status_verifikasi_verifikator, 'Menunggu')
+                WHEN LOWER(TRIM(COALESCE(spj_role.nama_role, spj_validator.nama_validator, spj_position.level_jabatan, ''))) LIKE '%direktur%' THEN COALESCE(master.status_verifikasi_direktur, 'Menunggu')
+                WHEN LOWER(TRIM(COALESCE(spj_role.nama_role, spj_validator.nama_validator, spj_position.level_jabatan, ''))) LIKE '%pengurus barang%' THEN COALESCE(master.status_verifikasi_pengurus_barang, spj.status_verifikasi_pengurus_barang, 'Menunggu')
+                ELSE NULL
+            END as status_verifikasi_legacy_spj")
             ->selectRaw("COALESCE(NULLIF(master.status_pembayaran, ''), CASE WHEN LOWER(TRIM(COALESCE(spj.status_spj, ''))) IN ('sudah di bayar', 'sudah dibayar') THEN 'Selesai' ELSE 'Belum dibayar' END) as status_pembayaran")
             ->selectRaw($hasPaymentTransactions
                 ? 'COALESCE(master.tanggal_pembayaran, DATE((SELECT MAX(payment_date.tanggal_pembayaran) FROM master_spj_payment_transactions as payment_date WHERE payment_date.master_spj_id = master.id))) as tanggal_pembayaran'
@@ -199,6 +241,7 @@ class UsulanBelanjaExport implements FromQuery, WithHeadings, WithMapping, Shoul
             'Nomor SPJ (per pembagian volume)',
             'Nomor SP (Surat Pesanan)',
             'Status Proses SPJ/Pengadaan',
+            'Status Validasi SPJ',
             'Status Pembayaran SPJ',
             'Tanggal Pembayaran SPJ',
             'Volume pada SPJ (split)',
@@ -218,16 +261,21 @@ class UsulanBelanjaExport implements FromQuery, WithHeadings, WithMapping, Shoul
             'input_pesanan' => 'Input Surat Pesanan',
             'upload_foto' => 'Menunggu Barang Datang',
             'validasi_barang' => 'Validasi Pengurus Barang',
+            'validasi_pengurus_barang' => 'Validasi Pengurus Barang',
             'input_bast' => 'Input BAST',
             'input_tukar_faktur' => 'Tukar Faktur',
             'input_penyerahan_spj_admin' => 'Penyerahan Dokumen SPJ',
             'workflow' => 'Validasi Workflow',
+            'sudah_dibayarkan' => 'Sudah Dibayarkan',
             'validasi_ppk' => 'Validasi PPK',
             'validasi_ppbj' => 'Validasi PPBJ',
             'validasi_pptk' => 'Validasi PPTK',
             'validasi_verifikator' => 'Validasi Verifikator',
+            'validasi_verifikator_pengadaan' => 'Validasi Verifikator Pengadaan',
             'validasi_ppk_keuangan' => 'Validasi PPK Keuangan',
             'validasi_direktur' => 'Validasi Direktur',
+            'validasi_admin_pengadaan' => 'Validasi Admin Pengadaan',
+            'validasi_bendahara' => 'Validasi Bendahara',
             'serah_terima_bendahara' => 'Serah Terima ke Bendahara',
             'verifikasi_bendahara' => 'Konfirmasi Bendahara',
             'pembayaran' => 'Proses Pembayaran',
@@ -240,6 +288,13 @@ class UsulanBelanjaExport implements FromQuery, WithHeadings, WithMapping, Shoul
         $stepLabel = $step === 'Belum masuk SPJ'
             ? $step
             : ($statusStepLabels[$step] ?? ucfirst(str_replace('_', ' ', $step)));
+        $validationStatus = trim((string) ($row->status_validasi_spj ?? ''));
+        if ($validationStatus === '') {
+            $validationStatus = trim((string) ($row->status_verifikasi_legacy_spj ?? ''));
+        }
+        $validationStatus = $validationStatus === ''
+            ? (str_starts_with($step, 'validasi_') && $step !== 'validasi_workflow' ? 'Menunggu' : '-')
+            : ucfirst(str_replace('_', ' ', $validationStatus));
         $unallocatedAmount = (float) $row->harga_satuan * (float) $row->volume_belum_dialokasikan
             * (1 + (float) $row->ppn / 100);
 
@@ -273,6 +328,7 @@ class UsulanBelanjaExport implements FromQuery, WithHeadings, WithMapping, Shoul
             $spjNumber,
             $row->nomor_sp ?: '-',
             $stepLabel,
+            $validationStatus,
             $row->status_pembayaran ?: 'Belum dibayar',
             $row->tanggal_pembayaran ?: '-',
             (float) $row->volume_split,
